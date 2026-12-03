@@ -120,6 +120,13 @@ class McpServerClient:
                         proc.kill()
             except Exception:
                 pass
+        finally:
+            for stream in (proc.stdout, proc.stderr):
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except Exception:
+                        pass
 
     def start(self):
         """Поднимает процесс. Повторный вызов безопасен."""
