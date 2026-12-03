@@ -101,6 +101,26 @@ def _mcp_clip_limit():
 def _desktop_dir():
     """Папка «Рабочий стол»: у разных людей она называется по-разному."""
     home = os.path.expanduser('~')
+    if os.name != 'nt':
+        xdg_desktop = os.environ.get('XDG_DESKTOP_DIR', '').strip()
+        if xdg_desktop:
+            xdg_desktop = os.path.expanduser(xdg_desktop)
+            if os.path.isdir(xdg_desktop):
+                return xdg_desktop
+        user_dirs = os.path.join(home, '.config', 'user-dirs.dirs')
+        if os.path.isfile(user_dirs):
+            try:
+                with open(user_dirs, encoding='utf-8', errors='replace') as f:
+                    for line in f:
+                        line = line.strip()
+                        if line.startswith('XDG_DESKTOP_DIR='):
+                            val = line.split('=', 1)[1].strip().strip('"').strip("'")
+                            val = val.replace('$HOME', home)
+                            val = os.path.expanduser(val)
+                            if os.path.isdir(val):
+                                return val
+            except OSError:
+                pass
     candidates = [
         os.path.join(home, 'Desktop'),
         os.path.join(home, 'OneDrive', 'Desktop'),
