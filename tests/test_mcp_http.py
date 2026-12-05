@@ -156,20 +156,101 @@ class ConfigTransportTests(unittest.TestCase):
         finally:
             os.remove(path)
 
-    def test_http_without_url_is_rejected(self):
-        path = self._write({'servers': [{'name': 'bad', 'type': 'http'}]})
+    def test_http_without_url_is_skipped_with_warning(self):
+        """Плохая запись не должна выключать MCP целиком.
+
+        Раньше здесь ожидался McpError: одна опечатка валила весь конфиг, и ни
+        один сервер не запускался. Теперь запись пропускается, причина
+        попадает в warnings, а остальные серверы работают.
+        """
+        path = self._write({'servers': [{'name': 'bad', 'type': 'http'},
+                                        {'name': 'ok', 'command': 'npx'}]})
         try:
-            with self.assertRaises(mcp.McpError) as ctx:
-                mcp.load_config(path)
-            self.assertIn('url', str(ctx.exception))
+            warnings = []
+            clients = mcp.load_config(path, warnings)
+            self.assertEqual([c.name for c in clients], ['ok'])
+            self.assertTrue(any('url' in w and 'bad' in w for w in warnings), warnings)
         finally:
             os.remove(path)
 
     def test_url_scheme_is_checked(self):
         path = self._write({'servers': [{'name': 'bad', 'type': 'http', 'url': 'ftp://x/mcp'}]})
         try:
-            with self.assertRaises(mcp.McpError):
-                mcp.load_config(path)
+            warnings = []
+            self.assertEqual(mcp.load_config(path, warnings), [])
+            self.assertTrue(any('http:// или https://' in w for w in warnings), warnings)
+        finally:
+            os.remove(path)
+
+    def test_unknown_transport_is_skipped_with_warning(self):
+        path = self._write({'servers': [{'name': 'bad', 'type': 'sse', 'url': 'https://x/mcp'},
+                                        {'name': 'ok', 'command': 'npx'}]})
+        try:
+            warnings = []
+            self.assertEqual([c.name for c in mcp.load_config(path, warnings)], ['ok'])
+            self.assertTrue(any('транспорт' in w for w in warnings), warnings)
+        finally:
+            os.remove(path)
+
+    def test_bad_timeout_does_not_kill_other_servers(self):
+        """float('abc') раньше вылетал из load_config как ValueError и валил Registry."""
+        path = self._write({'servers': [{'name': 'bad', 'command': 'npx', 'timeout': 'abc'},
+                                        {'name': 'ok', 'command': 'npx', 'timeout': '45'}]})
+        try:
+            warnings = []
+            clients = mcp.load_config(path, warnings)
+            self.assertEqual([c.name for c in clients], ['ok'])
+            self.assertEqual(clients[0].timeout, 45.0)
+            self.assertTrue(any('timeout' in w for w in warnings), warnings)
+            reg = mcp.Registry(path)
+            try:
+                self.assertEqual(list(reg.clients), ['ok'])
+                self.assertEqual(reg.load_error, '')
+                self.assertTrue(reg.load_warnings)
+            finally:
+                reg.shutdown()
+        finally:
+            os.remove(path)
+
+    def test_args_as_string_does_not_split_into_chars(self):
+        """'--version' превращался в ['-','-','v',...] и npx получал мусор."""
+        path = self._write({'servers': [{'name': 'x', 'command': 'npx', 'args': '--version'}]})
+        try:
+            self.assertEqual(mcp.load_config(path)[0].args, ['--version'])
+        finally:
+            os.remove(path)
+
+    def test_args_of_wrong_type_is_skipped_with_warning(self):
+        path = self._write({'servers': [{'name': 'bad', 'command': 'npx', 'args': 42},
+                                        {'name': 'ok', 'command': 'npx'}]})
+        try:
+            warnings = []
+            self.assertEqual([c.name for c in mcp.load_config(path, warnings)], ['ok'])
+            self.assertTrue(any('args' in w for w in warnings), warnings)
+        finally:
+            os.remove(path)
+
+    def test_enabled_string_false_is_disabled(self):
+        """bool('false') == True: строка «false» раньше молча включала сервер."""
+        path = self._write({'servers': [{'name': 'x', 'command': 'npx', 'enabled': 'false'},
+                                        {'name': 'y', 'command': 'npx', 'enabled': 'true'}]})
+        try:
+            clients = {c.name: c for c in mcp.load_config(path)}
+            self.assertFalse(clients['x'].enabled)
+            self.assertTrue(clients['y'].enabled)
+        finally:
+            os.remove(path)
+
+    def test_duplicate_names_warn(self):
+        path = self._write({'servers': [{'name': 'a', 'command': 'npx'},
+                                        {'name': 'a', 'command': 'uvx'}]})
+        try:
+            reg = mcp.Registry(path)
+            try:
+                self.assertEqual(reg.clients['a'].command, 'uvx')
+                self.assertTrue(any('дважды' in w for w in reg.load_warnings))
+            finally:
+                reg.shutdown()
         finally:
             os.remove(path)
 

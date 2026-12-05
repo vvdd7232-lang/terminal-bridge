@@ -666,7 +666,9 @@
     async function doRun(cmdOverride, isAuto, onDone) {
       const done = () => { try { onDone && onDone(); } catch (e) { /* ignore */ } };
       if (running) {
-        if (currentRunId) {
+        if (mcpRunning) {
+          AX.toast('⏹ MCP-вызов нельзя прервать — дождись ответа инструмента');
+        } else if (currentRunId) {
           sendAbort(currentRunId);
           AX.toast('⏹ Прерываю процесс…');
         } else {
@@ -677,12 +679,17 @@
       }
       running = true;
       currentRunId = 'ax-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+      // MCP идёт другим маршрутом (AX_MCP_CALL), run_id на сервер не уходит —
+      // значит, /abort для него бессмысленен. Флаг нужен, чтобы не обещать
+      // пользователю прерывание, которого не будет.
+      let mcpRunning = false;
       let runFinished = false;
       let runStatusSent = false;
       let runStatusTimer = null;
       let staleTimer = null;
       const fin = () => {
         running = false;
+        mcpRunning = false;
         currentRunId = null;
         if (runStatusTimer) { clearTimeout(runStatusTimer); runStatusTimer = null; }
         if (staleTimer) { clearTimeout(staleTimer); staleTimer = null; }
@@ -725,10 +732,19 @@
         try { runnerSelect.value = runRunner; } catch (e) { /* ignore */ }
       }
       stopAutoTimer();
+      mcpRunning = runRunner === 'mcp';
       btnRun.disabled = false;
-      btnRun.classList.add('ax-btn-abort');
-      AX.setBtnLabel(btnRun, 'stop', '⏹ Прервать');
-      btnRun.title = 'Остановить выполнение процесса';
+      if (mcpRunning) {
+        // Прерывать MCP нечем (у /abort нет run_id инструмента), поэтому кнопка
+        // не должна выглядеть как «Прервать»: она лишь сообщит об этом.
+        btnRun.classList.remove('ax-btn-abort');
+        AX.setBtnLabel(btnRun, 'play', '⏳ MCP…');
+        btnRun.title = 'MCP-вызов нельзя прервать — дождись ответа инструмента';
+      } else {
+        btnRun.classList.add('ax-btn-abort');
+        AX.setBtnLabel(btnRun, 'stop', '⏹ Прервать');
+        btnRun.title = 'Остановить выполнение процесса';
+      }
       status.className = 'ax-exec-status ax-running';
       status.textContent = isAuto ? '🤖 Автопилот: выполняется…' : 'Выполняется локально…';
       outBox.style.display = 'none';
@@ -877,6 +893,13 @@
     panel.$('.ax-btn-run').onclick = (e) => {
       if (!trustedClick(e)) return;
       if (running && currentRunId) {
+        // MCP-вызов прервать нельзя: сервер держит один запрос до своего
+        // таймаута, у него нет run_id в /abort. Раньше кнопка бодро писала
+        // «Останавливаю процесс…» и ничего не делала — врали пользователю.
+        if (mcpRunning) {
+          AX.toast('⏹ MCP-вызов нельзя прервать — дождись ответа инструмента');
+          return;
+        }
         AX.toast('⏹ Останавливаю процесс…');
         sendAbort(currentRunId);
         return;

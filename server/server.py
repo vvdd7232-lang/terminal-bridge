@@ -31,7 +31,7 @@ import mcp_client as _mcp  # noqa: E402
 from urllib.parse import urlparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = '2.12.5'
+VERSION = '2.12.6'
 MAX_OUTPUT = 1_000_000  # лимит stdout/stderr (меняется флагом --max-output, 0 = без лимита)
 DEFAULT_TIMEOUT = 30
 AUTH_TOKEN = None  # если задан - требуется заголовок X-Auth-Token для POST /run
@@ -1079,7 +1079,8 @@ class Handler(BaseHTTPRequestHandler):
                                    'config': MCP_CONFIG or '', 'hint': 'запустите сервер с --mcp'})
             return self._json({'ok': True, 'enabled': True, 'servers': MCP_REGISTRY.describe(),
                                'tools': 0, 'config': MCP_REGISTRY.config_path,
-                               'config_error': MCP_REGISTRY.load_error})
+                               'config_error': MCP_REGISTRY.load_error,
+                               'config_warnings': list(getattr(MCP_REGISTRY, 'load_warnings', []))})
         if req_path in ('/ping', '/'):
             cur_port = getattr(getattr(self, 'server', None), 'server_port', None)
             self._json({'ok': True, 'status': 'ok', 'version': VERSION, 'platform': platform.system(),
@@ -1202,7 +1203,8 @@ class Handler(BaseHTTPRequestHandler):
             MCP_REGISTRY.reload()
             return self._json({'ok': True, 'servers': MCP_REGISTRY.describe(),
                                'config': MCP_REGISTRY.config_path,
-                               'config_error': MCP_REGISTRY.load_error})
+                               'config_error': MCP_REGISTRY.load_error,
+                               'config_warnings': list(getattr(MCP_REGISTRY, 'load_warnings', []))})
 
         if req_path == '/mcp/tools':
             try:

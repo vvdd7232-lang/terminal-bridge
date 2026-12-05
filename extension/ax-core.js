@@ -633,12 +633,16 @@
     } catch (e) { text = ''; }
     if (!text) text = '(инструмент вернул пустой результат)';
     const isErr = !!(res && res.isError);
+    // Сервер обрезает слишком длинный ответ и ставит флаг truncated. Раньше он
+    // терялся, и в чат уходил обрезанный текст без пометки — модель считала
+    // его полным. Пробрасываем флаг: formatResult покажет «truncated».
     return {
       executed: true,
       runner: 'mcp',
       exit_code: isErr ? 1 : 0,
       stdout: text,
       stderr: isErr ? 'инструмент MCP вернул isError: true' : '',
+      truncated: !!(data && data.truncated),
       duration_ms: durationMs || 0,
       mcp: true,
     };

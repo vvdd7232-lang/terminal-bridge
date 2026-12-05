@@ -39,7 +39,7 @@ import urllib.error
 import urllib.request
 
 PROTOCOL_VERSION = '2024-11-05'
-CLIENT_INFO = {'name': 'terminal-bridge', 'version': '2.12.5'}
+CLIENT_INFO = {'name': 'terminal-bridge', 'version': '2.12.6'}
 DEFAULT_TIMEOUT = 30.0
 MAX_TOOLS_PER_SERVER = 200
 # Потолок одной строки от MCP-сервера и глубина очереди сообщений. Без них
@@ -83,6 +83,8 @@ class McpServerClient:
         self.next_id = 1
         self.server_info = {}
         self.capabilities = {}
+        # Версия протокола после рукопожатия (сервер может выбрать свою).
+        self.protocol_version = PROTOCOL_VERSION
         self.last_error = ''
         self._lock = threading.Lock()          # запросы строго по одному
         self._err_lock = threading.Lock()
@@ -97,8 +99,25 @@ class McpServerClient:
         return self.proc is not None and self.proc.poll() is None
 
     def stop(self):
-        with self._lock:
-            proc, self.proc = self.proc, None
+        # ВАЖНО: не берём _lock. Им владеет запрос, который сейчас ждёт ответа,
+        # и взять блокировку можно было бы только после его таймаута — то есть
+        # stop() из другого потока (или shutdown при выходе) зависал на минуты.
+        # Поэтому сначала «отстреливаем» текущий процесс и очередь, а сам
+        # ожидающий запрос просыпается с понятной ошибкой «сервер остановлен».
+        proc, self.proc = self.proc, None
+        # Очередь принадлежит конкретному процессу: её обязательно заменяем,
+        # иначе ответ старого сервера с id=1 (номера начинаются заново) будет
+        # принят за ответ нового процесса на его первый же запрос.
+        self._queue = queue.Queue(maxsize=QUEUE_MAX_MESSAGES)
+        self.server_info = {}
+        self.capabilities = {}
+        self._waiting_for = None
+        # Разбудить поток, ожидающий ответ: кладём EOF-маркер в ту очередь,
+        # из которой он читает.
+        try:
+            self._queue.put_nowait(None)
+        except queue.Full:
+            pass
         if proc is None:
             return
         for closer in (lambda: proc.stdin.close(), proc.terminate):
@@ -215,7 +234,15 @@ class McpServerClient:
 
     # ---------- JSON-RPC ----------
     def _send(self, method, params=None, notification=False):
-        if not self.is_running():
+        # Процесс захватываем локально: stop() может обнулить self.proc в любой
+        # момент (он намеренно не берёт _lock), и обращение к self.proc.stdin
+        # упало бы с AttributeError вместо понятной ошибки.
+        proc = self.proc
+        if proc is None or proc.poll() is not None:
+            # Процесса нет — значит нет и сессии: без сброса handshake()
+            # «поверит», что рукопожатие было, хотя его не было.
+            self.server_info = {}
+            self.capabilities = {}
             raise McpError('сервер «%s» не запущен' % self.name)
         msg = {'jsonrpc': '2.0', 'method': method}
         if params is not None:
@@ -226,9 +253,9 @@ class McpServerClient:
             self.next_id += 1
             msg['id'] = rid
         try:
-            self.proc.stdin.write((json.dumps(msg, ensure_ascii=False) + '\n').encode('utf-8'))
-            self.proc.stdin.flush()
-        except (BrokenPipeError, OSError) as e:
+            proc.stdin.write((json.dumps(msg, ensure_ascii=False) + '\n').encode('utf-8'))
+            proc.stdin.flush()
+        except (BrokenPipeError, OSError, ValueError) as e:
             raise McpError('соединение с «%s» потеряно: %s' % (self.name, e))
         return None if notification else rid
 
@@ -280,6 +307,13 @@ class McpServerClient:
                                       '. ' + detail if detail else ''))
                 continue
             if data is None:          # EOF от потока-читателя
+                # Сервер или остановили сами (stop()), или он умер. Различить
+                # важно: «завершился» после /mcp/reload — не поломка сервера, и
+                # пользователю не нужно пугаться кода возврата.
+                self.server_info = {}
+                self.capabilities = {}
+                if self.proc is None:
+                    raise McpError('сервер «%s» остановлен' % self.name)
                 detail = self._stderr_tail()
                 raise McpError('сервер «%s» завершился (код %s)%s'
                                % (self.name, self.proc.poll(),
@@ -315,11 +349,24 @@ class McpServerClient:
         })
         self.server_info = result.get('serverInfo', {}) or {}
         self.capabilities = result.get('capabilities', {}) or {}
+        # Сервер сам выбирает версию протокола: если он ответил другой, работать
+        # дальше нужно по ней, а не по нашей. Игнорировать это нельзя — часть
+        # серверов отвергает запросы с чужой версией в заголовках/полях.
+        negotiated = result.get('protocolVersion')
+        if negotiated:
+            self.protocol_version = str(negotiated)
         return result
     def handshake(self):
-        """initialize + notifications/initialized. Идемпотентно."""
+        """initialize + notifications/initialized. Идемпотентно.
+
+        Повторный initialize на уже поднятом сервере — нарушение протокола
+        (некоторые серверы отвечают на него ошибкой или сбрасывают сессию),
+        поэтому рукопожатие делаем только если его ещё не было.
+        """
         if not self.is_running():
             self.start()
+        if self.server_info:
+            return
         self.initialize()
         try:
             self.notify('notifications/initialized')
@@ -394,6 +441,8 @@ class McpHttpClient:
         self.next_id = 1
         self.server_info = {}
         self.capabilities = {}
+        # Версия протокола после рукопожатия (сервер может выбрать свою).
+        self.protocol_version = PROTOCOL_VERSION
         self.last_error = ''
         self._lock = threading.Lock()       # запросы строго по одному
         self._session_id = ''
@@ -409,6 +458,11 @@ class McpHttpClient:
         with self._lock:
             self._ready = False
             self._session_id = ''
+            # Сбрасываем и данные рукопожатия: иначе после stop() повторный
+            # handshake() видел server_info и «пропускал» initialize, а сервер
+            # к тому времени уже мог забыть сессию.
+            self.server_info = {}
+            self.capabilities = {}
 
     def start(self):
         """У HTTP-транспорта поднимать нечего."""
@@ -529,14 +583,29 @@ class McpHttpClient:
         })
         self.server_info = result.get('serverInfo', {}) or {}
         self.capabilities = result.get('capabilities', {}) or {}
+        # Сервер сам выбирает версию протокола: если он ответил другой, работать
+        # дальше нужно по ней, а не по нашей. Игнорировать это нельзя — часть
+        # серверов отвергает запросы с чужой версией в заголовках/полях.
+        negotiated = result.get('protocolVersion')
+        if negotiated:
+            self.protocol_version = str(negotiated)
         return result
 
     def handshake(self):
         """initialize + notifications/initialized. Идемпотентно."""
         if self._ready and self.server_info:
             return
-        self.initialize()
-        self.notify('notifications/initialized')
+        # Если initialize упал (401, нет сети), _ready оставаться true не должен:
+        # иначе is_running() врёт UI-статусом «запущен», а следующий запрос
+        # уходит на сервер, с которым мы так и не поздоровались.
+        self._ready = False
+        try:
+            self.initialize()
+            self.notify('notifications/initialized')
+        except McpError:
+            self.server_info = {}
+            self.capabilities = {}
+            raise
         self._ready = True
 
     def list_tools(self):
@@ -564,9 +633,67 @@ DEFAULT_CONFIG = """{
 """
 
 
-def load_config(path):
-    """Читает конфиг MCP-серверов. Отсутствие файла — не ошибка."""
+def _parse_timeout(raw, name):
+    """Таймаут одного вызова из конфига.
+
+    Раньше здесь стоял голый float(...) — опечатка в конфиге ("timeout": "30с"
+    или "5с") роняла Registry целиком: MCP переставал работать не только у
+    сломанного сервера, но и у всех остальных. Теперь — понятная McpError,
+    которую Registry кладёт в load_warnings, а остальные серверы продолжают
+    работать.
+    """
+    if raw is None or raw == '':
+        return DEFAULT_TIMEOUT
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        raise McpError('сервер «%s»: timeout должен быть числом секунд, а не %r'
+                       % (name, raw))
+    if value <= 0:
+        raise McpError('сервер «%s»: timeout должен быть больше нуля' % name)
+    return min(value, 3600.0)
+
+
+def _parse_enabled(raw):
+    """`enabled` из JSON. bool("false") — это True, поэтому строки разбираем сами.
+
+    Пользователь, написавший "enabled": "false", ожидает выключенный сервер,
+    а не молча включённый: запуск чужих процессов без спроса — плохой сюрприз.
+    """
+    if isinstance(raw, str):
+        return raw.strip().lower() not in ('false', '0', 'no', 'off', 'нет', '')
+    return bool(raw)
+
+
+def _parse_args(raw):
+    """`args` — всегда список строк.
+
+    Строка вроде "args": "--version" раньше превращалась в посимвольный список
+    ['-','-','v',...] и npx получал мусор. Теперь либо одна строка = один
+    аргумент, либо понятная ошибка.
+    """
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        return [raw]
+    if isinstance(raw, (list, tuple)):
+        return [str(a) for a in raw]
+    raise McpError('args должен быть списком строк')
+
+
+def load_config(path, warnings=None):
+    """Читает конфиг MCP-серверов. Отсутствие файла — не ошибка.
+
+    Ошибка в ОДНОЙ записи не должна убивать весь MCP: раньше опечатка в
+    timeout у одного сервера валила Registry целиком, и ни один сервер не
+    работал. Теперь плохая запись пропускается, причина складывается в
+    warnings (список) и показывается пользователю, остальные серверы живы.
+    """
     servers = []
+    def note(msg):
+        if warnings is not None:
+            warnings.append(msg)
+        _log(msg)
     if not path or not os.path.exists(path):
         return servers
     try:
@@ -584,45 +711,62 @@ def load_config(path):
         name = str(entry.get('name') or '').strip()
         if not name:
             continue
-        # Транспорт выбирается по полю type, но если type не указан, а есть url —
-        # считаем это http. Так коротче и нельзя ошибиться, забыв type.
-        transport = str(entry.get('type') or '').strip().lower()
-        url = str(entry.get('url') or '').strip()
-        command = str(entry.get('command') or '').strip()
-        if not transport:
-            transport = 'http' if url else 'stdio'
-        timeout = float(entry.get('timeout') or DEFAULT_TIMEOUT)
-        enabled = bool(entry.get('enabled', True))
-        if transport == 'http':
-            if not url:
-                raise McpError('сервер «%s»: транспорт http требует "url"' % name)
-            if not url.lower().startswith(('http://', 'https://')):
-                raise McpError('сервер «%s»: url должен начинаться с http:// или https://' % name)
-            raw_headers = entry.get('headers') if isinstance(entry.get('headers'), dict) else {}
-            headers = {str(k): str(v) for k, v in raw_headers.items()}
-            # Не даём из конфига переписать технические заголовки протокола:
-            # сломанный Accept или Content-Type ломает обмен целиком.
-            for reserved in ('content-type', 'accept', 'host'):
-                headers.pop(reserved, None)
-                for k in [h for h in headers if h.lower() == reserved]:
-                    headers.pop(k, None)
-            servers.append(McpHttpClient(
-                name=name, url=url, headers=headers,
-                timeout=timeout, enabled=enabled,
-            ))
+        try:
+            client = _build_client(entry, name, note)
+        except McpError as e:
+            note(str(e))
             continue
-        if not command:
-            continue
-        raw_env = entry.get('env') if isinstance(entry.get('env'), dict) else {}
-        servers.append(McpServerClient(
-            name=name, command=command,
-            args=[str(a) for a in (entry.get('args') or [])],
-            env={str(k): str(v) for k, v in raw_env.items()},
-            cwd=str(entry['cwd']) if entry.get('cwd') else None,
-            timeout=timeout,
-            enabled=enabled,
-        ))
+        if client is not None:
+            servers.append(client)
     return servers
+
+
+def _build_client(entry, name, note):
+    """Собирает клиента по одной записи конфига. None — запись пропущена."""
+    # Транспорт выбирается по полю type, но если type не указан, а есть url —
+    # считаем это http. Так короче и нельзя ошибиться, забыв type.
+    transport = str(entry.get('type') or '').strip().lower()
+    url = str(entry.get('url') or '').strip()
+    command = str(entry.get('command') or '').strip()
+    if not transport:
+        transport = 'http' if url else 'stdio'
+    timeout = _parse_timeout(entry.get('timeout'), name)
+    enabled = _parse_enabled(entry.get('enabled'))
+    if transport not in ('http', 'stdio'):
+        raise McpError('сервер «%s»: неизвестный транспорт «%s» (нужно stdio или http)'
+                       % (name, transport))
+    if transport == 'http':
+        if not url:
+            raise McpError('сервер «%s»: транспорт http требует "url"' % name)
+        if not url.lower().startswith(('http://', 'https://')):
+            raise McpError('сервер «%s»: url должен начинаться с http:// или https://' % name)
+        raw_headers = entry.get('headers') if isinstance(entry.get('headers'), dict) else {}
+        headers = {str(k): str(v) for k, v in raw_headers.items()}
+        # Не даём из конфига переписать технические заголовки протокола:
+        # сломанный Accept или Content-Type ломает обмен целиком.
+        for reserved in ('content-type', 'accept', 'host'):
+            headers.pop(reserved, None)
+            for k in [h for h in headers if h.lower() == reserved]:
+                headers.pop(k, None)
+        return McpHttpClient(
+            name=name, url=url, headers=headers,
+            timeout=timeout, enabled=enabled,
+        )
+    if not command:
+        return None
+    raw_env = entry.get('env') if isinstance(entry.get('env'), dict) else {}
+    try:
+        args = _parse_args(entry.get('args'))
+    except McpError as e:
+        raise McpError('сервер «%s»: %s' % (name, e))
+    return McpServerClient(
+        name=name, command=command,
+        args=args,
+        env={str(k): str(v) for k, v in raw_env.items()},
+        cwd=str(entry['cwd']) if entry.get('cwd') else None,
+        timeout=timeout,
+        enabled=enabled,
+    )
 
 
 class Registry:
@@ -633,6 +777,10 @@ class Registry:
         self.clients = {}
         self.errors = {}
         self.load_error = ''
+        # Предупреждения по отдельным записям (битый timeout, args-строка и
+        # т.п.). Одна плохая запись больше не выключает весь MCP, но и молчать
+        # о ней нельзя: пользователь должен знать, почему сервера нет в списке.
+        self.load_warnings = []
         self.reload()
 
     def reload(self):
@@ -640,8 +788,15 @@ class Registry:
         self.clients = {}
         self.errors = {}
         self.load_error = ''
+        self.load_warnings = []
         try:
-            for client in load_config(self.config_path):
+            for client in load_config(self.config_path, self.load_warnings):
+                if client.name in self.clients:
+                    # Два сервера с одним именем: последний молча затирал
+                    # первого, а вызывать «тот же» сервер было невозможно.
+                    self.load_warnings.append(
+                        'сервер «%s» указан в конфиге дважды — оставлена последняя запись'
+                        % client.name)
                 self.clients[client.name] = client
         except McpError as e:
             self.load_error = str(e)
@@ -670,6 +825,9 @@ class Registry:
                 'running': client.is_running(),
                 'error': self.errors.get(name, ''),
                 'server_info': client.server_info,
+                # Версия протокола, согласованная с сервером, — поле есть в
+                # обоих клиентах, но UI и отчёт раньше о нём не знали.
+                'protocol_version': getattr(client, 'protocol_version', ''),
             })
         return out
 
@@ -697,6 +855,9 @@ class Registry:
                 continue
             except Exception as e:  # noqa: BLE001 — сервер мог вернуть что угодно
                 self.errors[name] = 'непредвиденная ошибка: %s' % e
+                continue
+            if not isinstance(found, list):
+                self.errors[name] = 'сервер вернул не список инструментов'
                 continue
             for tool in found:
                 if not isinstance(tool, dict) or not tool.get('name'):
