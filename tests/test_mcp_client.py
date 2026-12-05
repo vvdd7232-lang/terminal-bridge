@@ -122,6 +122,76 @@ class ProtocolTests(unittest.TestCase):
         client.start()
         client.stop()
         client.stop()  # не должно бросать
+
+    def test_dead_server_forgets_handshake(self):
+        """После падения процесса server_info не должен пережить перезапуск.
+
+        Если его не сбросить, list_tools()/call_tool() решат, что рукопожатие
+        уже было, поднимут новый процесс и сразу отправят ему tools/list —
+        не поздоровавшись. Сервер вправе на это ответить ошибкой.
+        """
+        client = make_client()
+        self.addCleanup(client.stop)
+        client.handshake()
+        self.assertTrue(client.server_info)
+        client.proc.kill()
+        client.proc.wait(timeout=5)
+        # Без автоматического рестарта: рукопожатие обязано быть забыто.
+        with self.assertRaises(mcp.McpError):
+            client.request('tools/list', {})
+        self.assertEqual(client.server_info, {})
+
+    def test_crashed_server_is_restarted_and_works(self):
+        """list_tools() после падения поднимает процесс заново и здоровается."""
+        client = make_client()
+        self.addCleanup(client.stop)
+        client.handshake()
+        client.proc.kill()
+        client.proc.wait(timeout=5)
+        self.assertEqual(len(client.list_tools()), 3)
+        self.assertEqual(client.server_info.get('name'), 'fake-ok')
+
+    def test_restart_negotiates_again(self):
+        """stop() + start() — это новый процесс: рукопожатие нужно заново."""
+        client = make_client()
+        self.addCleanup(client.stop)
+        client.handshake()
+        client.stop()
+        tools = client.list_tools()          # сам поднимет процесс и поздоровается
+        self.assertEqual(len(tools), 3)
+        self.assertEqual(client.server_info.get('name'), 'fake-ok')
+
+    def test_protocol_version_is_taken_from_server(self):
+        """Сервер выбирает версию протокола — клиент обязан её запомнить."""
+        client = make_client()
+        self.addCleanup(client.stop)
+        client.handshake()
+        self.assertEqual(client.protocol_version, '2024-11-05')
+
+    def test_stop_wakes_waiter_immediately(self):
+        """stop() не должен заставлять ожидающий вызов висеть до таймаута."""
+        client = make_client(timeout=30.0)
+        self.addCleanup(client.stop)
+        client.handshake()
+        import threading as _threading
+        errors = []
+
+        def run():
+            try:
+                client.call_tool('hang')
+            except mcp.McpError as e:
+                errors.append(str(e))
+
+        t = _threading.Thread(target=run)
+        start = __import__('time').monotonic()
+        t.start()
+        __import__('time').sleep(0.4)
+        client.stop()
+        t.join(10)
+        elapsed = __import__('time').monotonic() - start
+        self.assertFalse(t.is_alive(), 'ожидание не прервалось')
+        self.assertLess(elapsed, 10, 'stop() не разбудил ожидающего')
+        self.assertTrue(errors)
 class PathResolutionTests(unittest.TestCase):
     """Регрессия: на Windows команды-обёртки (npx.CMD, uv и т.п.) не запускались.
 

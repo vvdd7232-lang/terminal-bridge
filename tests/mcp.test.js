@@ -132,6 +132,22 @@ console.log('\n[1] background: MCP-маршруты ходят на сервер
   check('инструменты: ok=false с текстом ошибки',
     !!(toolsErr && toolsErr.ok === false && /ECONNREFUSED/.test(String(toolsErr.error))), toolsErr);
 
+  // Регрессия: токен внутри ответа инструмента не маскировался. Ответ MCP —
+  // это result.content[].text, поэтому маскировать надо рекурсивно: раньше
+  // проход шёл только по верхнему уровню и токен уезжал в content-script.
+  console.log('\n[2b] background: токен маскируется и во вложенном ответе MCP');
+  const eSec = makeBgEnv({
+    sync: { serverUrl: 'http://127.0.0.1:8765' }, local: { authToken: 'SECRET-TOKEN' },
+    fetchImpl: jsonOk({
+      ok: true, server: 'fake', tool: 'read',
+      result: { content: [{ type: 'text', text: 'token=SECRET-TOKEN' }] },
+    }),
+  });
+  const secResp = await eSec.send({ type: 'AX_MCP_CALL', payload: { server: 'fake', tool: 'read' } });
+  const secText = JSON.stringify(secResp);
+  check('токен во вложенном result.content[].text скрыт', secText.indexOf('SECRET-TOKEN') === -1, secText);
+  check('вместо токена стоит пометка «скрыто»', secText.indexOf('«скрыто»') >= 0, secText);
+
   console.log('\n[4] background: MCP выключен на сервере — понятное сообщение');
   const e4 = makeBgEnv({
     sync: { serverUrl: 'http://127.0.0.1:8765' }, local: {},
@@ -203,6 +219,12 @@ console.log('\n[1] background: MCP-маршруты ходят на сервер
   check('options.js скрывает блок по флажку',
     /function updateMcpBox/.test(optJs) && /box\.hidden = !on/.test(optJs));
   check('options.js не ходит на сервер напрямую', !/fetch\(\s*['"`]http:\/\/127/.test(optJs));
+  // HTTP-сервер не имеет command: раньше UI рисовал пустую строку и сервер
+  // выглядел «сломанным». Проверяем, что транспорт и url доходят до рендера.
+  check('options.js учитывает транспорт при рендере сервера',
+    /s\.transport === 'http'/.test(optJs) && /s\.url/.test(optJs));
+  check('background прокидывает configWarnings', /configWarnings/.test(bgJs));
+  check('options.js показывает предупреждения конфига', /configWarnings/.test(optJs));
   check('options.js шлёт AX_MCP_* в background',
     /AX_MCP_STATUS/.test(optJs) && /AX_MCP_TOOLS/.test(optJs) && /AX_MCP_RELOAD/.test(optJs));
   const css = read('ax-ui.css');
@@ -338,6 +360,12 @@ console.log('\n[1] background: MCP-маршруты ходят на сервер
   const coreJs = read('ax-core.js');
   check('ax-core: есть parseMcpBlock', /AX\.parseMcpBlock = function/.test(coreJs));
   check('ax-core: есть mcpResultToRun', /AX\.mcpResultToRun = function/.test(coreJs));
+  // MCP-вызов не прерывается: /abort работает по run_id процесса, которого у
+  // инструмента нет. Раньше кнопка обещала «Прерываю процесс…» и не делала ничего.
+  check('панель знает, что MCP нельзя прервать',
+    /mcpRunning/.test(panelSrc) && /MCP-вызов нельзя прервать/.test(panelSrc));
+  check('MCP-кнопка не притворяется «Прервать»',
+    /if \(mcpRunning\)[\s\S]{0,400}?MCP…/.test(panelSrc));
   check('панель шлёт AX_MCP_CALL для runner=mcp',
     /runRunner === 'mcp'/.test(read('ax-panel.js')) && /type: 'AX_MCP_CALL'/.test(read('ax-panel.js')));
 
@@ -398,6 +426,13 @@ try {
 
   const r4 = A.mcpResultToRun({ result: { content: [{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }] } });
   check('несколько content склеиваются', /a[\s\S]*b/.test(r4.stdout), r4.stdout);
+
+  // Сервер обрезает слишком длинный ответ и ставит truncated — раньше флаг
+  // терялся, и обрезанный текст уходил в чат как полный.
+  const r5 = A.mcpResultToRun({ truncated: true, result: { content: [{ type: 'text', text: 'начало' }] } });
+  check('truncated пробрасывается из ответа сервера', r5.truncated === true, r5);
+  const r6 = A.mcpResultToRun({ result: { content: [{ type: 'text', text: 'x' }] } });
+  check('без обрезки truncated = false', r6.truncated === false, r6);
 } catch (e) {
   check('разбор execute-mcp в jsdom', false, e && e.message);
 }

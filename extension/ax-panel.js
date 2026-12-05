@@ -666,7 +666,9 @@
     async function doRun(cmdOverride, isAuto, onDone) {
       const done = () => { try { onDone && onDone(); } catch (e) { /* ignore */ } };
       if (running) {
-        if (currentRunId) {
+        if (mcpRunning) {
+          AX.toast('⏹ MCP-вызов нельзя прервать — дождись ответа инструмента');
+        } else if (currentRunId) {
           sendAbort(currentRunId);
           AX.toast('⏹ Прерываю процесс…');
         } else {
@@ -677,12 +679,17 @@
       }
       running = true;
       currentRunId = 'ax-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+      // MCP идёт другим маршрутом (AX_MCP_CALL), run_id на сервер не уходит —
+      // значит, /abort для него бессмысленен. Флаг нужен, чтобы не обещать
+      // пользователю прерывание, которого не будет.
+      let mcpRunning = false;
       let runFinished = false;
       let runStatusSent = false;
       let runStatusTimer = null;
       let staleTimer = null;
       const fin = () => {
         running = false;
+        mcpRunning = false;
         currentRunId = null;
         if (runStatusTimer) { clearTimeout(runStatusTimer); runStatusTimer = null; }
         if (staleTimer) { clearTimeout(staleTimer); staleTimer = null; }
@@ -725,10 +732,19 @@
         try { runnerSelect.value = runRunner; } catch (e) { /* ignore */ }
       }
       stopAutoTimer();
+      mcpRunning = runRunner === 'mcp';
       btnRun.disabled = false;
-      btnRun.classList.add('ax-btn-abort');
-      AX.setBtnLabel(btnRun, 'stop', '⏹ Прервать');
-      btnRun.title = 'Остановить выполнение процесса';
+      if (mcpRunning) {
+        // Прерывать MCP нечем (у /abort нет run_id инструмента), поэтому кнопка
+        // не должна выглядеть как «Прервать»: она лишь сообщит об этом.
+        btnRun.classList.remove('ax-btn-abort');
+        AX.setBtnLabel(btnRun, 'play', '⏳ MCP…');
+        btnRun.title = 'MCP-вызов нельзя прервать — дождись ответа инструмента';
+      } else {
+        btnRun.classList.add('ax-btn-abort');
+        AX.setBtnLabel(btnRun, 'stop', '⏹ Прервать');
+        btnRun.title = 'Остановить выполнение процесса';
+      }
       status.className = 'ax-exec-status ax-running';
       status.textContent = isAuto ? '🤖 Автопилот: выполняется…' : 'Выполняется локально…';
       outBox.style.display = 'none';
@@ -842,17 +858,40 @@
               const input = AX.insertIntoChat('\n```text\n' + lastChatFormatted + '\n```\n');
               if (!input) {
                 AX.toast('⚠️ Поле чата не найдено — результат в буфере обмена');
+              } else if (input.__axInsertDuplicate) {
+                // Такой результат уже висит в поле (панель-дубль после
+                // перерисовки чата). Отправлять его второй раз нельзя: ИИ
+                // получил бы два одинаковых сообщения.
               } else if (AX.settings.autoSend) {
-                // Если в очереди есть ещё блоки (например, несколько блоков в одном сообщении),
-                // не отправляем чат сейчас — даём следующему блоку выполниться и вставить результат!
-                if (AX.autoQueue && AX.autoQueue.length > 0) {
-                  // ждём завершения оставшихся блоков в очереди
+                // Если в очереди есть ещё НЕ выполненные блоки (несколько блоков
+                // в одном сообщении), не отправляем чат сейчас — даём им
+                // выполниться и вставить результат. Один результат = одно
+                // сообщение, порядок = порядок выполнения.
+                //
+                // Регрессия: раньше проверялась просто длина очереди, а сама
+                // завершённая панель из очереди не удалялась. В сообщении с
+                // тремя блоками первый и второй так и не отправляли результат,
+                // а очередь после завершения становилась пустой — итог: блоков
+                // больше одного, а автоотправка молчит.
+                if (AX.dequeueAuto) AX.dequeueAuto(autoHandle);
+                const pending = (AX.autoQueue || []).filter((h) => h !== autoHandle && !h.done);
+                if (pending.length > 0) {
+                  // ждём выполнения оставшихся блоков в очереди
                 } else {
                   AX.autoSendToChat(input, fin);
                   return;
                 }
               }
             } catch (e) { console.warn('[AX] insert:', e); }
+          }
+          // Если результат не ушёл в чат, служебный маркер «status=running»
+          // остался бы висеть в поле ввода навсегда. Убираем его — иначе он
+          // уедет в чат в следующем же сообщении.
+          if (!AX.settings.autoInsert || !lastChatFormatted) {
+            try {
+              const box = AX.findChatInput();
+              if (box && AX.stripExecMarkers) AX.stripExecMarkers(box);
+            } catch (e) { /* ignore */ }
           }
           fin();
         },
@@ -877,6 +916,13 @@
     panel.$('.ax-btn-run').onclick = (e) => {
       if (!trustedClick(e)) return;
       if (running && currentRunId) {
+        // MCP-вызов прервать нельзя: сервер держит один запрос до своего
+        // таймаута, у него нет run_id в /abort. Раньше кнопка бодро писала
+        // «Останавливаю процесс…» и ничего не делала — врали пользователю.
+        if (mcpRunning) {
+          AX.toast('⏹ MCP-вызов нельзя прервать — дождись ответа инструмента');
+          return;
+        }
         AX.toast('⏹ Останавливаю процесс…');
         sendAbort(currentRunId);
         return;

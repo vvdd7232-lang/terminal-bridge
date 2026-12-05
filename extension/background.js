@@ -300,13 +300,32 @@ async function runCommand({ command, runner, timeout, cwd, runId }) {
   }
 }
 
+// Рекурсивное маскирование строк в произвольной JSON-структуре. Глубина
+// ограничена: ответ инструмента может быть сколь угодно вложенным, а
+// переполнение стека в service worker недопустимо.
+function maskDeep(value, token, depth) {
+  if (depth > 20) return value;
+  if (typeof value === 'string') return maskCmd(value, token);
+  if (Array.isArray(value)) return value.map((v) => maskDeep(v, token, depth + 1));
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const k of Object.keys(value)) out[k] = maskDeep(value[k], token, depth + 1);
+    return out;
+  }
+  return value;
+}
+
 // Маскирует токен в команде и выводе до того, как они попадут в content-script:
 // журнал, чат и экспорт в .md берут именно эти строки.
 function maskResult(data, command, token) {
   if (!data || typeof data !== 'object') return data;
+  // Ответ MCP — это вложенный объект result.content[].text, поэтому одного
+  // прохода по верхнему уровню мало: токен внутри вложенного текста раньше
+  // уезжал в content-script (а оттуда — в журнал и экспорт .md).
+  const masked = token ? maskDeep(data, token, 0) : data;
   const out = {};
-  for (const k of Object.keys(data)) {
-    const v = data[k];
+  for (const k of Object.keys(masked)) {
+    const v = masked[k];
     if (typeof v === 'string' && v.indexOf('«скрыто»') === -1) out[k] = maskCmd(v, token);
     else out[k] = v;
   }
@@ -357,7 +376,11 @@ async function mcpStatus() {
     const res = await authFetch(base, '/mcp/servers', { signal: ctrl.signal });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return { reachable: true, enabled: false, servers: [], error: data.error || ('HTTP ' + res.status) };
-    return { reachable: true, enabled: !!data.enabled, servers: data.servers || [], config: data.config || '', configError: data.config_error || '' };
+    return {
+      reachable: true, enabled: !!data.enabled, servers: data.servers || [],
+      config: data.config || '', configError: data.config_error || '',
+      configWarnings: Array.isArray(data.config_warnings) ? data.config_warnings : [],
+    };
   } catch (e) {
     // Сервер не отвечает — это не поломка MCP, а обычный офлайн: UI должен
     // показать «сервер недоступен», а не пугать ошибкой.

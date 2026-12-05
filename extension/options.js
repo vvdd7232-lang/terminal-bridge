@@ -837,7 +837,11 @@ function renderMcpServers(servers) {
     name.textContent = s.name;
     const cmd = document.createElement('span');
     cmd.className = 'ax-mcp-cmd';
-    cmd.textContent = [s.command].concat(s.args || []).join(' ');
+    // HTTP-серверу команды не нужны: раньше он рисовался пустой строкой и
+    // выглядел «сломанным». Показываем транспорт и адрес.
+    cmd.textContent = (s.transport === 'http')
+      ? 'http: ' + (s.url || '—')
+      : (s.transport === 'stdio' ? 'stdio: ' + [s.command].concat(s.args || []).join(' ') : [s.command].concat(s.args || []).join(' '));
     row.appendChild(name);
     row.appendChild(cmd);
     const state = document.createElement('span');
@@ -908,9 +912,18 @@ async function mcpLoadStatus() {
   }
   mcpSetChip('включён', 'ok');
   const hint = $('mcpHint');
-  if (hint) hint.textContent = st.configError
-    ? 'Ошибка конфига: ' + st.configError
-    : 'MCP-серверы подняты локальным сервером (stdio).';
+  if (hint) {
+    const warns = Array.isArray(st.configWarnings) ? st.configWarnings : [];
+    if (st.configError) {
+      hint.textContent = 'Ошибка конфига: ' + st.configError;
+    } else if (warns.length) {
+      // Одна плохая запись больше не выключает весь MCP — но пользователь
+      // должен видеть, почему сервера нет в списке.
+      hint.textContent = 'Пропущены записи конфига: ' + warns.join('; ');
+    } else {
+      hint.textContent = 'MCP-серверы подняты локальным сервером (stdio или HTTP).';
+    }
+  }
   const cfg = $('mcpConfig');
   if (cfg) cfg.textContent = st.config || '—';
   renderMcpServers(st.servers);
@@ -995,8 +1008,11 @@ async function mcpReport(save) {
 // должны писать ровно одно и то же.
 function collectSettings() {
   let autoInsert = $('autoInsert').checked;
-  const autoSend = $('autoSend').checked;
-  if (autoSend && !autoInsert) { autoInsert = true; $('autoInsert').checked = true; }
+  let autoSend = $('autoSend').checked;
+  // Раньше здесь автоотправка молча включала автовставку: пользователь снимал
+  // галочку «Автовставка», а после сохранения она снова оказывалась включённой.
+  // Теперь несогласованная пара разрешается честно: без вставки автоотправки нет.
+  if (autoSend && !autoInsert) { autoSend = false; $('autoSend').checked = false; }
   return {
     serverUrl: $('serverUrl').value.trim() || DEFAULTS.serverUrl,
     timeout: clampNum($('timeout').value, 2, 600, 30),

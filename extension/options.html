@@ -854,7 +854,10 @@
           <div class="ax-warn-box">
             Браузер не умеет запускать процессы, поэтому MCP-серверы поднимает локальный сервер —
             его нужно запустить с флагом <code>--mcp</code> и включить нужные серверы в
-            <code>server/mcp_servers.json</code>. Поддерживается только stdio-транспорт.
+            <code>server/mcp_servers.json</code>. Поддерживаются транспорты <code>stdio</code>
+            (локальный процесс) и <code>Streamable HTTP</code> (<code>type: "http"</code> +
+            <code>url</code>). OAuth-логин не реализован — нужен готовый токен в
+            <code>headers</code>.
           </div>
 
           <div class="check"><input type="checkbox" id="mcpEnabled">

@@ -395,6 +395,39 @@ async function run() {
   check('статус панели показывает, что автопилот отключён',
     status15.textContent.includes('Автопилот отключён в настройках'), status15.textContent);
 
+  // Регрессия: в сообщении с несколькими блоками автоотправка молчала, потому
+  // что проверка «в очереди ещё есть блоки?» смотрела на длину очереди, а сама
+  // завершённая панель из очереди не удалялась. В итоге первый/второй
+  // результат никогда не отправлялись, а очередь «зависала» на выполненной
+  // панели, и следующий блок не запускался.
+  console.log('\n[13] несколько блоков: очередь освобождается и все выполняются');
+  const envQ = makeEnv({ autoExecute: true, requireConfirm: false });
+  envQ.w.AX.autoQueue.length = 0;
+  await sleep(50);
+  // Вторую панель добавляем как независимый handle, чтобы не строить DOM заново.
+  const extra = { el: envQ.w.AX.livePanels[0].el, started: true, done: false, claimed: false };
+  envQ.w.AX.autoQueue.push(envQ.w.AX.livePanels[0], extra);
+  const before = envQ.w.AX.autoQueue.length;
+  // Выполненная панель уходит из очереди — соседние не должны её ждать.
+  const finished = envQ.w.AX.livePanels[0];
+  envQ.w.AX.dequeueAuto(finished);
+  // dequeueAuto ещё и запускает следующую панель (pumpAutoQueue), поэтому
+  // проверяем именно отсутствие завершённой панели в очереди.
+  check('завершённая панель убрана из очереди',
+    envQ.w.AX.autoQueue.indexOf(finished) === -1 && envQ.w.AX.currentAuto !== finished,
+    { queue: envQ.w.AX.autoQueue.length, before });
+  // queue 0 и currentAuto=null — это корректно: pumpAutoQueue проверил соседа
+  // и снял его («панель не в DOM»), потому что в тесте это не настоящий handle.
+  check('очередь не застряла (насос дошёл до соседа)', envQ.w.AX.autoActive === false,
+    { current: !!envQ.w.AX.currentAuto, queue: envQ.w.AX.autoQueue.length });
+
+  const panelSrc13 = fs.readFileSync(path.join(EXT_DIR, 'ax-panel.js'), 'utf8');
+  check('автоотправка не считает «чужие» выполненные панели ожиданием',
+    /filter\(\(h\) => h !== autoHandle && !h\.done\)/.test(panelSrc13));
+  check('своя панель снимается с очереди перед проверкой',
+    /AX\.dequeueAuto\(autoHandle\);/.test(panelSrc13));
+  check('дубль результата не отправляется повторно', /__axInsertDuplicate/.test(panelSrc13));
+
   console.log('\n======================================================');
   console.log('Итог: ' + passed + ' ok, ' + failed + ' fail');
   if (failed) {

@@ -156,8 +156,10 @@ function updateWarn() {
 $('save').onclick = async () => {
   if (!loaded) { $('status').className = 'status err'; $('status').textContent = 'Настройки ещё не загружены — подожди секунду'; return; }
   let autoInsert = $('autoInsert').checked;
-  const autoSend = $('autoSend').checked;
-  if (autoSend && !autoInsert) { autoInsert = true; $('autoInsert').checked = true; }
+  let autoSend = $('autoSend').checked;
+  // См. комментарий в options.js: молча включать автовставку нельзя, иначе
+  // снятая галочка «воскресает» после сохранения.
+  if (autoSend && !autoInsert) { autoSend = false; $('autoSend').checked = false; }
   await axStorageSet('sync', {
     serverUrl: $('serverUrl').value.trim() || 'http://127.0.0.1:8765',
     timeout: clamp($('timeout').value, 2, 600, 30),
