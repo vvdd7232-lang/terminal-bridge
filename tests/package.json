@@ -2,10 +2,10 @@
   "name": "ai-execute-extension-tests",
   "version": "1.0.0",
   "private": true,
-  "description": "Тесты detector (sniffRunner, detectRunner) и вставки картинки (view) для content-script",
+  "description": "Тесты detector (sniffRunner, detectRunner), вставки картинки (view) и автовставки/автоотправки (insert-send) для content-script",
   "main": "view-insert.test.js",
   "scripts": {
-    "test": "node sniff-runner.test.js && node detect-runner.test.js && node view-insert.test.js && node options-bindings.test.js && node panel-autopilot.test.js && node failure-explain.test.js && node ui-system.test.js && node features.test.js && node bridge.test.js && node mcp.test.js",
+    "test": "node sniff-runner.test.js && node detect-runner.test.js && node view-insert.test.js && node insert-send.test.js && node options-bindings.test.js && node panel-autopilot.test.js && node failure-explain.test.js && node ui-system.test.js && node features.test.js && node bridge.test.js && node mcp.test.js",
     "test:sniff": "node sniff-runner.test.js",
     "test:detect": "node detect-runner.test.js",
     "test:view": "node view-insert.test.js",
@@ -17,7 +17,8 @@
     "test:bridge": "node bridge.test.js",
     "test:mcp": "node mcp.test.js",
     "test:server": "python -m unittest test_server -v",
-    "test:all": "npm test && npm run test:server"
+    "test:all": "npm test && npm run test:server",
+    "test:insert": "node insert-send.test.js"
   },
   "license": "MIT",
   "type": "commonjs",

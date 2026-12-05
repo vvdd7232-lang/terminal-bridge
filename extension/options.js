@@ -1008,8 +1008,11 @@ async function mcpReport(save) {
 // должны писать ровно одно и то же.
 function collectSettings() {
   let autoInsert = $('autoInsert').checked;
-  const autoSend = $('autoSend').checked;
-  if (autoSend && !autoInsert) { autoInsert = true; $('autoInsert').checked = true; }
+  let autoSend = $('autoSend').checked;
+  // Раньше здесь автоотправка молча включала автовставку: пользователь снимал
+  // галочку «Автовставка», а после сохранения она снова оказывалась включённой.
+  // Теперь несогласованная пара разрешается честно: без вставки автоотправки нет.
+  if (autoSend && !autoInsert) { autoSend = false; $('autoSend').checked = false; }
   return {
     serverUrl: $('serverUrl').value.trim() || DEFAULTS.serverUrl,
     timeout: clampNum($('timeout').value, 2, 600, 30),
