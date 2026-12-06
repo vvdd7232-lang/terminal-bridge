@@ -1,0 +1,55 @@
+# Заливка артефактов в уже созданный релиз.
+#
+# Зачем: сборка и публикация релиза раньше делались только с локальной машины.
+# Если создатель релиза не может достучаться до uploads.github.com (корпоративный
+# прокси, фаервол, песочница), релиз остаётся без файлов — видно только
+# автоматические «Source code». Этот workflow собирает dist/ и доливает
+# недостающие вложения в релиз текущего тега.
+name: release-assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Тег релиза (например v2.12.7)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      # build_release.py стандартной библиотекой собирает xpi/zip по версии
+      # из extension/manifest.json — ничего доустанавливать не нужно.
+      - name: Собрать артефакты
+        run: python3 tools/build_release.py
+
+      - name: Проверить, что версия совпадает с тегом
+        run: |
+          set -euo pipefail
+          V=$(python3 -c "import json;print(json.load(open('extension/manifest.json'))['version'])")
+          # Тег приходит как v2.12.7, версия в манифесте — 2.12.7: сравнение
+          # без префикса, иначе шаг падал бы на каждом релизе.
+          [ "v$V" = "${{ inputs.tag }}" ] || { echo "версия v$V не совпадает с тегом ${{ inputs.tag }}"; exit 1; }
+
+      # gh release upload перезаписывает через --clobber: повторный запуск
+      # не должен падать на уже загруженном файле.
+      - name: Долить вложения в релиз
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload "${{ inputs.tag }}" \
+            dist/*.chrome.zip dist/*.firefox.xpi dist/*-server.zip dist/*-screenshots.zip dist/*.png \
+            --clobber
