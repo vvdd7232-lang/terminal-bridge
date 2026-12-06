@@ -50,6 +50,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # Шаблоны должны совпадать с реальными именами: build_release.py даёт
+          # terminal-bridge-<версия>-chrome.zip, поэтому dist/*.chrome.zip не
+          # находил ничего и gh падал с "no matches found".
           gh release upload "${{ inputs.tag }}" \
-            dist/*.chrome.zip dist/*.firefox.xpi dist/*-server.zip dist/*-screenshots.zip dist/*.png \
+            dist/terminal-bridge-*-chrome.zip \
+            dist/terminal-bridge-*-firefox.xpi \
+            dist/terminal-bridge-*-server.zip \
+            dist/terminal-bridge-*-screenshots.zip \
+            dist/*.png \
             --clobber
