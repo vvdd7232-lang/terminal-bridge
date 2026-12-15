@@ -87,7 +87,13 @@
           AX.foundToastShown = true;
           AX.toast(AX.settings.autoExecute ? 'execute-блок найден, автозапуск включён' : ' execute-блок найден — кнопка «Выполнить» под кодом');
         }
-      } catch (e) { /* ignore */ }
+      } catch (e) {
+        // Не скрываем интеграционные ошибки: без этого поломка рендерера
+        // выглядела для пользователя как «расширение ничего не делает».
+        console.error('[AX] Не удалось создать панель для execute-блока', {
+          lang: info.lang, runner: info.runner, error: e,
+        });
+      }
     }
   }
   AX.scan = scan;

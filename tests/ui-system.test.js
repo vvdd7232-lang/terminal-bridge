@@ -96,8 +96,9 @@ check('интерфейсные тексты не содержат emoji',
 console.log('\n[4] Панель и модалка получают токены из shadow root');
 check('ax-panel.js импортирует ax-ui.css', /getURL\('ax-ui\.css'\)/.test(panelJs));
 check('ax-panel.js импортирует content.css', /getURL\('content\.css'\)/.test(panelJs));
-check('единый SVG-каталог используется панелью и не зависит от emoji-шрифта',
-  /AX\.icon = function/.test(panelJs) && /AXIcons\.create/.test(panelJs) &&
+check('единый SVG-каталог используется панелью с резервом на isolated worlds',
+  /AX\.icon = function/.test(panelJs) && /catalog\.create\(name, extraClass\)/.test(panelJs) &&
+  /PANEL_ICON_FALLBACKS/.test(panelJs) &&
   ['manifest.json', 'manifest.chrome.json'].every((name) =>
     JSON.parse(read(name)).content_scripts[0].js.includes('ax-icons.js')));
 check('applyPanelAppearance ставит data-ax-theme на хосте', /setAttribute\('data-ax-theme'/.test(coreCode));
@@ -119,6 +120,17 @@ check('Linear/Warp/Glass не фиксируют тёмные поверхнос
   !/background:\s*#(?:090a0f|050609|0d1017|07090e)\b/i.test(styledPanelCss));
 check('вывод панели использует тему через --ax-code-bg',
   (styledPanelCss.match(/background: var\(--ax-code-bg\)/g) || []).length >= 3);
+check('настройки дают Warp и Glass заметные отличия, а не только радиусы',
+  ['warp', 'glass'].every((style) =>
+    optionsCss.includes('html[data-ax-style="' + style + '"] body') &&
+    optionsCss.includes('html[data-ax-style="' + style + '"] details.card') &&
+    optionsCss.includes('html[data-ax-style="' + style + '"] .sidenav')));
+check('popup получает отдельные визуальные правила для Warp и Glass',
+  ['warp', 'glass'].every((style) =>
+    uiCode.includes('html[data-ax-style="' + style + '"] body.ax-ui') &&
+    uiCode.includes('html[data-ax-style="' + style + '"] .check')));
+check('подпись стиля обещает обновление всей страницы, popup и панелей',
+  /всю страницу настроек, всплывающее меню и панели под кодом/.test(optionsHtml));
 check('страница настроек получила новую адаптивную оболочку',
   /radial-gradient\([\s\S]*?var\(--ax-accent-soft\)/.test(optionsCss) &&
   /@media \(max-width: 600px\)/.test(optionsCss) && /prefers-reduced-motion: reduce/.test(optionsCss));

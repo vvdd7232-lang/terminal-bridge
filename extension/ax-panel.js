@@ -331,9 +331,47 @@
   const SHADOW_HOSTS = [];
   AX.__shadowHosts = SHADOW_HOSTS;
 
-  // Все интерфейсные поверхности используют один общий SVG-каталог.
+  // Все поверхности используют общий SVG-каталог, но панель не должна
+  // пропадать целиком, если браузер не предоставил общий content-script global
+  // (такое различие бывает между изолированными мирами Firefox/Chromium).
+  const PANEL_ICON_FALLBACKS = {
+    bolt: 'M13 2 3 14h9l-1 8 10-12h-9l1-8Z',
+    play: 'M6 3.5 19.5 12 6 20.5V3.5Z',
+    copy: 'M9 9h10v10H9zM5 15V5h10',
+    chat: 'M21 12a8 8 0 0 1-8 8H7l-4 3v-4.5A8 8 0 0 1 11 4h2a8 8 0 0 1 8 8Z',
+    stop: 'M7 7h10v10H7z',
+    image: 'M3 5h18v14H3zM3 15l5-5 6 6 3-3 4 4M8 9h.01',
+    check: 'M20 6 9 17l-5-5',
+    warn: 'M12 9.5v4m0 3.5h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z',
+    chevron: 'M9.5 6l6 6-6 6',
+    eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
+    terminal: 'm4 17 6-6-6-6M12 19h8',
+    sparkles: 'm12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z',
+  };
+  let iconCatalogWarningShown = false;
   AX.icon = function (name, extraClass) {
-    return window.AXIcons.create(name, extraClass);
+    let catalog = null;
+    try {
+      catalog = (typeof globalThis !== 'undefined' && globalThis.AXIcons) || window.AXIcons;
+    } catch (e) { /* use the local fallback */ }
+    if (catalog && typeof catalog.create === 'function') return catalog.create(name, extraClass);
+
+    if (!iconCatalogWarningShown) {
+      iconCatalogWarningShown = true;
+      console.warn('[AX] SVG-каталог недоступен в content script; использую запасные иконки');
+    }
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    svg.setAttribute('class', 'ax-ico' + (extraClass ? ' ' + extraClass : ''));
+    const pathData = PANEL_ICON_FALLBACKS[name];
+    if (pathData) {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', pathData);
+      svg.appendChild(path);
+    }
+    return svg;
   };
 
   // Собирает содержимое кнопки: иконка + подпись (подпись остаётся в textContent,

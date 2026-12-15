@@ -428,6 +428,23 @@ async function run() {
     /AX\.dequeueAuto\(autoHandle\);/.test(panelSrc13));
   check('дубль результата не отправляется повторно', /__axInsertDuplicate/.test(panelSrc13));
 
+  console.log('\n[16] Контент-скрипт: отсутствие общего каталога иконок не прячет execute-панель');
+  const envIconFallback = makeEnv();
+  await sleep(60);
+  envIconFallback.w.AXIcons = undefined;
+  const fallbackPre = envIconFallback.w.document.createElement('pre');
+  fallbackPre.dataset.language = 'execute';
+  const fallbackCode = envIconFallback.w.document.createElement('code');
+  fallbackCode.textContent = 'echo fallback';
+  fallbackPre.appendChild(fallbackCode);
+  envIconFallback.w.document.getElementById('chat').appendChild(fallbackPre);
+  envIconFallback.w.AX.scan(fallbackPre, true);
+  const fallbackPanel = fallbackPre.nextElementSibling;
+  check('панель строится, даже если AXIcons не виден из isolated world',
+    !!fallbackPanel && fallbackPanel.classList.contains('ax-exec-panel'));
+  check('запасной режим продолжает рендерить кнопку запуска с SVG',
+    !!(fallbackPanel && fallbackPanel.$('.ax-btn-run svg path')));
+
   console.log('\n======================================================');
   console.log('Итог: ' + passed + ' ok, ' + failed + ' fail');
   if (failed) {
