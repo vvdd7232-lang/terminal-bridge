@@ -445,6 +445,33 @@ async function run() {
   check('запасной режим продолжает рендерить кнопку запуска с SVG',
     !!(fallbackPanel && fallbackPanel.$('.ax-btn-run svg path')));
 
+  console.log('\n[17] Явно размеченный code-блок без <pre> получает панель, inline code — нет');
+  const envNoPre = makeEnv();
+  await sleep(60);
+  const codeHost = envNoPre.w.document.createElement('div');
+  codeHost.className = 'code-block';
+  codeHost.setAttribute('data-code-block', '');
+  const codeOnly = envNoPre.w.document.createElement('code');
+  codeOnly.className = 'language-execute-mcp';
+  codeOnly.textContent = '{"server":"filesystem","tool":"read_text_file","arguments":{"path":"safe.txt"}}';
+  codeHost.appendChild(codeOnly);
+  envNoPre.w.document.getElementById('chat').appendChild(codeHost);
+  envNoPre.w.AX.scan(codeHost, true);
+  check('execute-mcp без pre вставляет панель после code-host',
+    !!(codeHost.nextElementSibling && codeHost.nextElementSibling.classList.contains('ax-exec-panel')));
+  const inline = envNoPre.w.document.createElement('p');
+  inline.innerHTML = 'пример: <code class="language-execute">not a block</code>';
+  envNoPre.w.document.getElementById('chat').appendChild(inline);
+  envNoPre.w.AX.scan(inline, true);
+  check('inline code не получает панель',
+    !inline.querySelector('.ax-exec-panel') && !inline.nextElementSibling?.classList.contains('ax-exec-panel'));
+  const inlineDiv = envNoPre.w.document.createElement('div');
+  inlineDiv.innerHTML = 'пример: <code class="language-execute">not a code block</code>';
+  envNoPre.w.document.getElementById('chat').appendChild(inlineDiv);
+  envNoPre.w.AX.scan(inlineDiv, true);
+  check('code в произвольном div без marker не получает панель',
+    !inlineDiv.querySelector('.ax-exec-panel') && !inlineDiv.nextElementSibling?.classList.contains('ax-exec-panel'));
+
   console.log('\n======================================================');
   console.log('Итог: ' + passed + ' ok, ' + failed + ' fail');
   if (failed) {

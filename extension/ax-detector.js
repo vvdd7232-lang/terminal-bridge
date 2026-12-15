@@ -15,18 +15,20 @@
   // Языки блоков, которые считаем исполняемыми.
   const EXEC_LANGS = new Map([
     ['execute', 'shell'], ['exec', 'shell'], ['shell-execute', 'shell'],
+    ['execute-shell', 'shell'], ['execute-bash', 'shell'], ['execute-sh', 'shell'],
+    ['exec-shell', 'shell'], ['exec-bash', 'shell'], ['bash-execute', 'shell'],
     ['terminal', 'shell'], ['cmd-exec', 'shell'],
     ['execute-python', 'python'], ['execute:python', 'python'],
     ['exec-python', 'python'], ['python-exec', 'python'],
     ['execute-js', 'node'], ['execute:js', 'node'], ['exec-js', 'node'],
-    ['execute-node', 'node'], ['node-exec', 'node'],
-    ['execute-pwsh', 'powershell'], ['execute-powershell', 'powershell'],
-    ['exec-pwsh', 'powershell'],
-    // MCP [экспериментально]: блок execute-mcp выполняет инструмент внешнего
-    // MCP-сервера, а не shell-команду. Содержимое — JSON с полями
-    // server / tool / arguments.
+    ['execute-node', 'node'], ['execute-nodejs', 'node'], ['execute-ts', 'node'],
+    ['exec-node', 'node'], ['node-exec', 'node'], ['typescript-execute', 'node'],
+    ['execute-pwsh', 'powershell'], ['execute-ps', 'powershell'], ['execute-powershell', 'powershell'],
+    ['exec-pwsh', 'powershell'], ['exec-powershell', 'powershell'],
+    // MCP [экспериментально]: блоки execute-mcp/execute-tool вызывают
+    // внешний инструмент, а не shell-команду; содержимое — JSON.
     ['execute-mcp', 'mcp'], ['execute:mcp', 'mcp'], ['exec-mcp', 'mcp'],
-    ['mcp-execute', 'mcp'],
+    ['mcp-execute', 'mcp'], ['execute-tool', 'mcp'], ['tool-execute', 'mcp'],
   ]);
 
   // Unicode-пробелы и невидимые модификаторы (NBSP и родня) — их вставляют
@@ -672,21 +674,33 @@
         }
       } catch (e) { /* ignore */ }
     }
-    for (const el of [code, pre]) {
+    const languageAttrs = [
+      'data-language', 'data-lang', 'data-code-language', 'data-code-lang',
+      'data-highlight-language', 'data-highlight-lang', 'data-testid', 'title', 'aria-label',
+    ];
+    for (const el of [code, pre, pre.parentElement, pre.parentElement && pre.parentElement.parentElement]) {
       if (!el || !el.getAttribute) continue;
-      pushE(el.getAttribute('data-language'));
-      pushE(el.getAttribute('data-lang'));
-      pushE(el.getAttribute('title'));
-      pushE(el.getAttribute('aria-label'));
+      languageAttrs.forEach((attr) => pushE(el.getAttribute(attr)));
     }
-    const container = pre.closest('div');
-    if (container) {
-      const labels = container.querySelectorAll(
-        '[data-testid*="language"], .language-label, [class*="language"], [class*="lang-"], ' +
-        'span.font-mono, div.text-xs, [class*="code-header"], [class*="codeheader"], ' +
-        '[class*="CodeBlock"] [class*="header"], [class*="toolbar"]'
+
+    // Некоторые чаты ставят язык не на <code>, а на кнопку/заголовок внутри
+    // обёртки блока. Поднимаемся лишь на несколько уровней, чтобы находить эти
+    // подписи, не сканируя всю карточку ответа или страницу.
+    const seenLabels = new Set();
+    let ancestor = pre.parentElement;
+    for (let depth = 0; depth < 4 && ancestor && ancestor !== document.body; depth++, ancestor = ancestor.parentElement) {
+      const labels = ancestor.querySelectorAll(
+        '[data-testid*="language"], [data-testid*="code"], [data-code-language], [data-code-lang], ' +
+        '[data-highlight-language], [class*="language-label"], [class*="language"], [class*="lang-"], ' +
+        '[class*="code-header"], [class*="codeHeader"], [class*="CodeBlock"] [class*="header"], [class*="toolbar"], ' +
+        'button[aria-label], [role="button"][aria-label], span.font-mono, div.text-xs'
       );
-      labels.forEach((label) => { if (label.textContent) pushF(label.textContent); });
+      for (const label of labels) {
+        if (seenLabels.has(label)) continue;
+        seenLabels.add(label);
+        if (label.textContent) pushF(label.textContent);
+        languageAttrs.forEach((attr) => pushE(label.getAttribute && label.getAttribute(attr)));
+      }
     }
     for (const sib of [pre.previousElementSibling, pre.nextElementSibling]) {
       if (!sib || !sib.textContent) continue;
@@ -703,24 +717,26 @@
       if (EXEC_LANGS.has(n)) return { lang: n, runner: EXEC_LANGS.get(n) };
     }
     for (const c of fuzzy) {
-      const t = c.slice(0, 40);
-      if (c.length > 40 || /[.:;!?]$/.test(t.trim())) continue;
-      if (/\bexecut(e|ion)?\b/i.test(t) || /(^|[^a-z])exec([^a-z]|$)/i.test(t)) {
-        let runner = 'shell';
-        if (/mcp/i.test(t)) runner = 'mcp';
-        else if (/python/i.test(t)) runner = 'python';
-        else if (/node|\bjs\b/i.test(t)) runner = 'node';
-        else if (/pwsh|powershell/i.test(t)) runner = 'powershell';
-        return { lang: 'execute', runner };
-      }
+      // Treat compact code-toolbar labels as markers, not arbitrary prose or
+      // source text containing the word "execute". This keeps broader site
+      // adapters from turning normal examples into executable panels.
+      const label = String(c)
+        .replace(/\b(copy|copied|download|скачать|копировать|скопировано)\b/gi, ' ')
+        .replace(/[·•|()[\]`—–]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!label || label.length > 40 || /[.:;!?]$/.test(label)) continue;
+      const key = normLang(label);
+      const lang = EXEC_LANGS.has(key) ? key : (EXEC_LANGS.has(key.replace(/\s+/g, '-')) ? key.replace(/\s+/g, '-') : null);
+      if (lang) return { lang, runner: EXEC_LANGS.get(lang) };
     }
     if (code) {
       const first = domText(code).split('\n')[0].trim().toLowerCase();
-      const m = first.match(/^(?:#!\/usr\/bin\/env\s+|#!|\/\/|#)\s*(execut(?:e|ion)?|exec)(?:[-:](python|js|node|pwsh|powershell|mcp))?$/i);
+      const m = first.match(/^(?:#!\/usr\/bin\/env\s+|#!|\/\/|#)\s*(execut(?:e|ion)?|exec)(?:[-:](python|js|node|pwsh|powershell|mcp|bash|sh|shell|tool))?$/i);
       if (m) {
         let runner = 'shell';
         const suf = (m[2] || '').toLowerCase();
-        if (/mcp/.test(suf)) runner = 'mcp';
+        if (/mcp|tool/.test(suf)) runner = 'mcp';
         else if (/python/.test(suf)) runner = 'python';
         else if (/node|js/.test(suf)) runner = 'node';
         else if (/pwsh|powershell/.test(suf)) runner = 'powershell';
@@ -746,13 +762,14 @@
           if (t) {
             const cleaned = t.replace(/copy|копировать|скопировано/gi, '').trim();
             const bare = cleaned.replace(/^[^a-zа-яё`]+|[^a-zа-яё`]+$/gi, '');
-            const m = (bare || cleaned).match(/^\s*`{0,3}\s*(execut(e|ion)?|exec)([-:](python|js|node|pwsh|powershell))?\s*`{0,3}\s*$/i);
+            const m = (bare || cleaned).match(/^\s*`{0,3}\s*(execut(e|ion)?|exec)([-:](python|js|node|pwsh|powershell|mcp|bash|sh|shell))?\s*`{0,3}\s*$/i);
             if (m) {
               let runner = 'shell';
               const suf = (m[3] || '').toLowerCase();
               if (/python/i.test(suf)) runner = 'python';
               else if (/node|js/i.test(suf)) runner = 'node';
               else if (/pwsh|powershell/i.test(suf)) runner = 'powershell';
+              else if (/mcp/i.test(suf)) runner = 'mcp';
               return { runner, strong: true };
             }
             if (t.length <= 120 && /\b(execut(e|ion)?|exec)\b/i.test(t)) {

@@ -51,6 +51,12 @@ withDom('<pre><code class="language-execute-js">console.log(1)</code></pre>', (d
 withDom('<pre><code class="language-execute-pwsh">Get-Date</code></pre>', (doc) => {
   check('language-execute-pwsh', detectRunner(doc.querySelector('pre')), { lang: 'execute-pwsh', runner: 'powershell' });
 });
+withDom('<pre><code class="language-execute-bash">printf ok</code></pre>', (doc) => {
+  check('language-execute-bash alias', detectRunner(doc.querySelector('pre')), { lang: 'execute-bash', runner: 'shell' });
+});
+withDom('<pre><code class="language-execute-ts">console.log(1)</code></pre>', (doc) => {
+  check('language-execute-ts alias', detectRunner(doc.querySelector('pre')), { lang: 'execute-ts', runner: 'node' });
+});
 
 console.log('\ndetectRunner — класс lang-* на <pre>:');
 withDom('<pre class="lang-execute"><code>echo hi</code></pre>', (doc) => {
@@ -63,6 +69,9 @@ withDom('<pre data-language="execute"><code>dir</code></pre>', (doc) => {
 });
 withDom('<pre><code data-lang="execute">dir</code></pre>', (doc) => {
   check('code[data-lang]', detectRunner(doc.querySelector('pre')), { lang: 'execute', runner: 'shell' });
+});
+withDom('<pre data-code-language="execute-mcp"><code>{"server":"filesystem"}</code></pre>', (doc) => {
+  check('pre[data-code-language] MCP metadata', detectRunner(doc.querySelector('pre')), { lang: 'execute-mcp', runner: 'mcp' });
 });
 
 console.log('\ndetectRunner — маркер #!execute в первой строке:');
@@ -88,6 +97,22 @@ withDom('<div><span>Execute • Copy</span><pre><code>print(1)</code></pre></div
 withDom('<div><span>Execute python</span><pre><code>print(1)</code></pre></div>', (doc) => {
   const r = detectRunner(doc.querySelector('pre'));
   check('"Execute python" → python', r && r.runner, 'python');
+});
+withDom('<div class="message"><div class="code-card"><div class="toolbar"><button aria-label="execute-mcp">Run tool</button></div><pre><code class="language-json">{"tool":"read_text_file"}</code></pre></div></div>', (doc) => {
+  const r = detectRunner(doc.querySelector('pre'));
+  check('кнопка execute-mcp на несколько уровней выше pre', r, { lang: 'execute-mcp', runner: 'mcp' });
+});
+withDom('<div class="message"><div class="code-card"><div class="toolbar"><button>Execute • Copy</button></div><pre><code class="language-text">ls</code></pre></div></div>', (doc) => {
+  const r = detectRunner(doc.querySelector('pre'));
+  check('toolbar Execute • Copy распознан через несколько обёрток', r, { lang: 'execute', runner: 'shell' });
+});
+withDom('<div><p>We can execute this later after review.</p><pre><code class="language-python">print(1)</code></pre></div>', (doc) => {
+  check('обычное упоминание execute в тексте не превращает code в runnable',
+    detectRunner(doc.querySelector('pre')), null);
+});
+withDom('<div class="code-block"><code class="language-execute-mcp">{"server":"filesystem"}</code></div>', (doc) => {
+  check('явно маркированный block-level code без pre',
+    detectRunner(doc.querySelector('code')), { lang: 'execute-mcp', runner: 'mcp' });
 });
 
 console.log('\ndetectRunner — НЕ распознаём:');
@@ -124,6 +149,10 @@ withDom('<div><span>А теперь execute эту команду:</span><pre><c
 withDom('<div><p>Ничего похожего</p><pre><code>ls</code></pre></div>', (doc) => {
   const r = detectFallback(doc.querySelector('pre'), { defaultRunner: 'shell' });
   check('нет метки → null', r, null);
+});
+withDom('<div><button>execute-mcp</button><pre><code>{}</code></pre></div>', (doc) => {
+  const r = detectFallback(doc.querySelector('pre'), { defaultRunner: 'shell' });
+  check('fallback сохраняет MCP runner по суффиксу метки', r && r.runner, 'mcp');
 });
 
 console.log('\nИТОГО: ' + passed + ' passed, ' + failed + ' failed');

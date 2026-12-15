@@ -25,26 +25,64 @@
   }
 
   // ---------- сканирование страницы ----------
+  function collectCodeCandidates(root) {
+    const candidates = [];
+    const seen = new Set();
+    const roots = [root || document];
+    if (typeof AX.collectShadowRoots === 'function') {
+      try { roots.push(...AX.collectShadowRoots()); } catch (e) { /* closed roots may disappear during navigation */ }
+    }
+    const addPre = (pre) => {
+      if (!pre || seen.has(pre)) return;
+      seen.add(pre);
+      candidates.push({ node: pre, anchor: pre });
+    };
+    for (const scope of roots) {
+      if (!scope) continue;
+      try {
+        if (scope.tagName === 'PRE') addPre(scope);
+        else if (scope.querySelectorAll) scope.querySelectorAll('pre').forEach(addPre);
+      } catch (e) { /* a site may detach a subtree during scan */ }
+
+      // A few chat UIs render explicitly-language-tagged code without <pre>.
+      // Accept only explicit execute markers and block-like hosts; inline code
+      // in paragraphs/lists remains untouched to avoid accidental execution UI.
+      try {
+        const codes = scope.tagName === 'CODE' ? [scope] : (scope.querySelectorAll ? scope.querySelectorAll('code') : []);
+        for (const code of codes) {
+          if (code.closest && code.closest('pre')) continue;
+          const info = D.detectRunner(code);
+          if (!info) continue;
+          const namedHost = code.closest && code.closest(
+            '[data-code-block], [data-testid*="code-block"], [data-testid*="codeblock"], ' +
+            '[class*="code-block"], [class*="codeBlock"]'
+          );
+          // Without <pre>, require an explicit code-block host marker; a plain
+          // DIV may just be prose with inline <code> and must not become runnable.
+          const anchor = namedHost;
+          if (!anchor || anchor === document.body || anchor === document.documentElement) continue;
+          if (anchor.querySelectorAll && anchor.querySelectorAll('code').length > 1) continue;
+          if (seen.has(code)) continue;
+          seen.add(code);
+          candidates.push({ node: code, anchor });
+        }
+      } catch (e) { /* tolerate site-specific/shadow DOM changes */ }
+    }
+    return candidates;
+  }
+
   function scan(root, force) {
     root = root || document;
     force = !!force;
-    const pres = [];
-    if (root && root.tagName === 'PRE') pres.push(root);
-    else if (root && root.querySelectorAll) {
-      pres.push(...root.querySelectorAll('pre'));
-      if (typeof AX.collectShadowRoots === 'function') {
-        const srs = AX.collectShadowRoots();
-        for (const sr of srs) {
-          try { pres.push(...sr.querySelectorAll('pre')); } catch (e) { /* ignore */ }
-        }
-      }
-    }
+    const blocks = collectCodeCandidates(root);
     for (let i = AX.livePanels.length - 1; i >= 0; i--) {
       if (AX.livePanels[i].el && !AX.livePanels[i].el.isConnected) AX.livePanels.splice(i, 1);
     }
     const now = Date.now();
-    for (const pre of pres) {
-      if (pre.dataset.axDone) continue;
+    for (const candidate of blocks) {
+      const pre = candidate.node;
+      const anchor = candidate.anchor;
+      if (pre.dataset.axDone || (anchor !== pre && anchor.dataset.axDone)) continue;
       if (!force && pre.dataset.axChecked && now - (+pre.dataset.axChecked) < 3000) continue;
       pre.dataset.axChecked = String(now);
       let info = D.detectRunner(pre);
@@ -65,23 +103,23 @@
       try {
         // Повторный рендер чата создаёт НОВЫЙ <pre> под тот же блок — старая
         // панель оставалась в DOM навсегда. Убираем любые осиротевшие панели перед вставкой.
-        let sib = pre.nextElementSibling;
+        let sib = anchor.nextElementSibling;
         while (sib && sib.classList && (sib.classList.contains('ax-exec-panel') || sib.classList.contains('ax-panel-host'))) {
           const next = sib.nextElementSibling;
           sib.remove();
           sib = next;
         }
-        if (pre.parentElement) {
-          const orphaned = pre.parentElement.querySelectorAll(':scope > .ax-exec-panel');
+        if (anchor.parentElement) {
+          const orphaned = anchor.parentElement.querySelectorAll(':scope > .ax-exec-panel');
           for (const op of orphaned) {
-            if (!op.previousElementSibling || op.previousElementSibling.tagName !== 'PRE') {
-              op.remove();
-            }
+            const previous = op.previousElementSibling;
+            if (!previous || previous.dataset.axDone !== '1') op.remove();
           }
         }
         const panel = AX.buildPanel(pre, info, command, { weak, forced: force });
-        pre.insertAdjacentElement('afterend', panel);
+        anchor.insertAdjacentElement('afterend', panel);
         pre.dataset.axDone = '1';
+        if (anchor !== pre) anchor.dataset.axDone = '1';
         if (AX.settings.autoExecute) panel._axStart();
         if (!AX.foundToastShown) {
           AX.foundToastShown = true;
@@ -100,24 +138,26 @@
 
   // ---------- диагностика ----------
   function debugBlocks(verbose) {
-    const pres = [...document.querySelectorAll('pre')];
-    const rows = pres.map((pre, i) => {
+    const pres = collectCodeCandidates(document);
+    const rows = pres.map(({ node: pre, anchor }, i) => {
       const info = D.detectRunner(pre);
-      const code = pre.querySelector('code');
+      const code = pre.tagName === 'CODE' ? pre : pre.querySelector('code');
       return {
         '#': i,
         verdict: info ? (info.lang + ' → ' + info.runner) : '—',
         codeClass: code ? String(code.className || '').slice(0, 70) : '(no <code>)',
         preClass: String(pre.className || '').slice(0, 70),
-        dataLang: (code && (code.dataset.language || code.dataset.lang)) || pre.dataset.language || pre.dataset.lang || '',
+        hostTag: anchor && anchor.tagName,
+        dataLang: (code && (code.dataset.language || code.dataset.lang || code.dataset.codeLanguage)) ||
+          pre.dataset.language || pre.dataset.lang || pre.dataset.codeLanguage || '',
         neighbor: pre.previousElementSibling ? String(pre.previousElementSibling.textContent || '').trim().slice(0, 50) : '',
       };
     });
     const found = rows.filter((r) => r.verdict !== '—').length;
-    console.log('%c[AX debug]%c <pre>: ' + pres.length + ', execute: ' + found + ' — пришлите это, если кнопки нет',
+    console.log('%c[AX debug]%c code blocks: ' + pres.length + ', execute: ' + found + ' — пришлите это, если кнопки нет',
       'font-weight:bold;color:#7c5cff', 'color:inherit');
     if (rows.length) console.table(rows);
-    else console.log('[AX debug] на странице вообще нет <pre> — ответ ещё генерируется или это не страница чата');
+    else console.log('[AX debug] на странице пока нет code-block узлов — ответ ещё генерируется или DOM сайта изменился');
     if (verbose) AX.toast('AX: блоков кода: ' + pres.length + ', execute: ' + found + ' (детали — консоль F12)');
     return { total: pres.length, execute: found };
   }

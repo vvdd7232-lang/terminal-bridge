@@ -281,15 +281,23 @@ check('ни одна палитра/радиус не задан только ч
   ['none', 'sharp', 'round', 'pill'].every((r) =>
     new RegExp('\\[data-ax-radius="' + r + '"\\][^}]*\\{').test(ui)));
 
-// Регрессия: новые сайты должны быть в ОБОИХ манифестах и в обеих секциях
-// (content_scripts + web_accessible_resources) — иначе контент-скрипт просто
-// не запустится на сайте, а web_accessible_resources нужен для вставки картинок.
-console.log('\n[8] Поддержка сайтов: Алиса и GigaChat');
+// Все поддерживаемые host-паттерны должны быть в ОБОИХ манифестах и в обеих
+// секциях (content_scripts + web_accessible_resources), иначе скрипт не стартует
+// или ресурсы расширения не доступны на соответствующем чате.
+console.log('\n[8] Поддержка сайтов: provider match patterns');
 const NEW_SITES = [
   ['alice.yandex.ru', '*://alice.yandex.ru/*'],
   ['*.alice.yandex.ru', '*://*.alice.yandex.ru/*'],
   ['giga.chat', '*://giga.chat/*'],
   ['*.giga.chat', '*://*.giga.chat/*'],
+  ['Poe', '*://poe.com/*'], ['Poe subdomains', '*://*.poe.com/*'],
+  ['OpenRouter', '*://openrouter.ai/*'], ['OpenRouter subdomains', '*://*.openrouter.ai/*'],
+  ['You.com', '*://you.com/*'], ['You.com subdomains', '*://*.you.com/*'],
+  ['Meta AI', '*://meta.ai/*'], ['Meta AI subdomains', '*://*.meta.ai/*'],
+  ['Duck.ai', '*://duck.ai/*'], ['Duck.ai subdomains', '*://*.duck.ai/*'],
+  ['Kimi', '*://kimi.com/*'], ['Kimi subdomains', '*://*.kimi.com/*'],
+  ['LMSYS Chat', '*://chat.lmsys.org/*'],
+  ['HuggingChat', '*://huggingface.co/chat*'],
 ];
 for (const [label, mf] of [['manifest.json', manifest], ['manifest.chrome.json', manifestChrome]]) {
   const cs = mf.content_scripts[0].matches;
