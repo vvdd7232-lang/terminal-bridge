@@ -32,6 +32,7 @@ function check(name, cond, extra) {
 const ui = read('ax-ui.css');
 const content = read('content.css');
 const optionsHtml = read('options.html');
+const optionsCss = read('options.css');
 const popupHtml = read('popup.html');
 const panelJs = read('ax-panel.js');
 const coreJs = read('ax-core.js');
@@ -68,9 +69,11 @@ console.log('\n[3] Страницы расширения подключают д
 for (const [name, html] of [['options.html', optionsHtml], ['popup.html', popupHtml]]) {
   check(name + ': подключён ax-ui.css', /<link rel="stylesheet" href="ax-ui\.css">/.test(html));
   check(name + ': есть класс ax-ui для базовых стилей', /<body class="ax-ui/.test(html));
-  check(name + ': используется var(--ax-…) в собственных стилях', /var\(--ax-/.test(html));
+  const pageStyles = name === 'options.html' ? optionsCss : html;
+  check(name + ': подключены собственные стили', name !== 'options.html' || /options\.css/.test(html));
+  check(name + ': используется var(--ax-…) в собственных стилях', /var\(--ax-/.test(pageStyles));
   check(name + ': нет «жёстких» hex-цветов в разметке стилей',
-    !/(color|background)\s*:\s*#[0-9a-f]{3,6}\s*;/i.test(html), 'найден hex в inline-стилях');
+    !/(color|background)\s*:\s*#[0-9a-f]{3,6}\s*;/i.test(pageStyles), 'найден hex в стилях');
 }
 
 console.log('\n[4] Панель и модалка получают токены из shadow root');
@@ -249,7 +252,7 @@ for (const [label, mf] of [['manifest.json', manifest], ['manifest.chrome.json',
     check(label + ': web_accessible содержит ' + site, war.includes(pat), war);
   }
 }
-check('ax-core: селектор поля ввода Алисы', /AliceInput-Textarea/.test(coreJs));
+check('ax-chat: селектор поля ввода Алисы', /AliceInput-Textarea/.test(read('ax-chat.js')));
 
 console.log('\n======================================================');
 console.log('Итог: ' + passed + ' ok, ' + failed + ' fail');

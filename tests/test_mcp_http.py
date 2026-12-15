@@ -101,6 +101,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json({'jsonrpc': '2.0', 'id': msg['id'],
                         'error': {'code': -32000, 'message': 'инструмент сломан'}})
             return
+        if self.path == '/bad-rpc' and msg.get('id') is not None:
+            self._json({'jsonrpc': '2.0', 'id': msg['id'] + 1, 'result': {}})
+            return
         self._json({'jsonrpc': '2.0', 'id': msg.get('id'), 'result': {}})
 
 
@@ -307,6 +310,13 @@ class HttpProtocolTests(unittest.TestCase):
         with HttpServerFixture() as fx:
             client = mcp.McpHttpClient(name='x', url=fx.base + '/sse')
             self.assertEqual(len(client.list_tools()), 2)
+
+    def test_http_rejects_response_with_wrong_request_id(self):
+        with HttpServerFixture() as fx:
+            client = mcp.McpHttpClient(name='x', url=fx.base + '/bad-rpc')
+            with self.assertRaises(mcp.McpError) as ctx:
+                client.request('custom', {})
+            self.assertIn('некорректный JSON-RPC ответ', str(ctx.exception))
 
     def test_notification_does_not_expect_a_body(self):
         with HttpServerFixture() as fx:

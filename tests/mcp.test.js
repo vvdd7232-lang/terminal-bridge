@@ -160,7 +160,7 @@ console.log('\n[1] background: MCP-маршруты ходят на сервер
   // ---------- 5. Выключено по умолчанию ----------
   console.log('\n[5] MCP выключен по умолчанию (и в расширении, и на сервере)');
   const bgJs = read('background.js');
-  const optJs = read('options.js');
+  const optJs = read('options.js') + '\n' + read('options-mcp.js');
   const srvPy = readRoot(path.join('server', 'server.py'));
   check('background.js: mcpEnabled по умолчанию false', /mcpEnabled:\s*false/.test(bgJs));
   check('options.js: DEFAULTS.mcpEnabled = false', /mcpEnabled:\s*false/.test(optJs));
@@ -201,6 +201,8 @@ console.log('\n[1] background: MCP-маршруты ходят на сервер
   // ---------- 7. UI ----------
   console.log('\n[7] options: раздел «Экспериментальное» с MCP внутри');
   const optHtml = read('options.html');
+  check('options.html подключает модули активности и MCP перед options.js',
+    /<script src="options-activity\.js"><\/script>\s*<script src="options-mcp\.js"><\/script>\s*<script src="options\.js"><\/script>/.test(optHtml));
   check('есть карточка #sec-exp', /id="sec-exp"/.test(optHtml));
   check('карточка называется «Экспериментальное»',
     /<svg><use href="#i-plug"><\/use><\/svg><\/span>\s*Экспериментальное/.test(optHtml));
@@ -276,14 +278,15 @@ console.log('\n[1] background: MCP-маршруты ходят на сервер
 
   // ---------- 8. Протокол ----------
   console.log('\n[8] MCP-клиент реализует протокол');
-  const mcpPy = readRoot(path.join('server', 'mcp_client.py'));
+  const mcpPy = ['mcp_common.py', 'mcp_stdio.py', 'mcp_http.py', 'mcp_client.py']
+    .map((f) => readRoot(path.join('server', f))).join('\n');
   check('объявлен initialize', /'initialize'/.test(mcpPy));
   check('шлётся notifications/initialized', /notifications\/initialized/.test(mcpPy));
   check('реализован tools/list', /tools\/list/.test(mcpPy));
   check('реализован tools/call', /tools\/call/.test(mcpPy));
   check('заявлена версия протокола', /PROTOCOL_VERSION = '2024-11-05'/.test(mcpPy));
   check('JSON-RPC 2.0', /'jsonrpc': '2\.0'/.test(mcpPy));
-  check('ошибка сервера превращается в McpError', /raise McpError\(str\(msg\)\)/.test(mcpPy));
+  check('ошибка сервера превращается в McpError', /'error' in data[\s\S]{0,180}?raise McpError/.test(mcpPy));
   check('таймаут реализован', /превышено время ожидания/.test(mcpPy));
   check('процессы глушатся при остановке сервера', /MCP_REGISTRY\.shutdown\(\)/.test(srvPy));
   check('мусор в stdout не ломает протокол', /continue\s+# мусор в stdout/.test(mcpPy));
@@ -410,6 +413,10 @@ try {
 
   const p5 = A.parseMcpBlock('{"server":"s","tool":"t","arguments":[1,2]}');
   check('arguments-массив отклонён', p5.ok === false && /объект/.test(p5.error), p5);
+
+  const pUnsafe = A.parseMcpBlock('{"server":"s","tool":"t","arguments":{"__proto__":{"polluted":true}}}');
+  check('опасные prototype-ключи отклонены до отправки',
+    pUnsafe.ok === false && /недопустимый ключ __proto__/.test(pUnsafe.error), pUnsafe);
 
   const p6 = A.parseMcpBlock('```json\n{"server":"s","tool":"t"}\n```');
   check('JSON в ограждении ``` разбирается', p6.ok === true && p6.server === 's', p6);

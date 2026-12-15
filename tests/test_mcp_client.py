@@ -97,6 +97,14 @@ class ProtocolTests(unittest.TestCase):
             self.client.call_tool('boom')
         self.assertIn('инструмент сломан', str(ctx.exception))
 
+    def test_malformed_jsonrpc_response_is_a_readable_error(self):
+        client = make_client('bad-rpc')
+        self.addCleanup(client.stop)
+        client.handshake()
+        with self.assertRaises(mcp.McpError) as ctx:
+            client.request('custom', {})
+        self.assertIn('не JSON-RPC 2.0', str(ctx.exception))
+
     def test_timeout(self):
         client = make_client(timeout=1.0)
         self.addCleanup(client.stop)

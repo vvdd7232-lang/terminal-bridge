@@ -96,7 +96,7 @@ function loadOptionsPage(opts) {
     },
   });
   const w = dom.window;
-  for (const f of ['theme-boot.js', 'prompt.js', 'options.js']) {
+  for (const f of ['theme-boot.js', 'prompt.js', 'options-activity.js', 'options-mcp.js', 'options.js']) {
     const code = fs.readFileSync(path.join(EXT_DIR, f), 'utf8');
     const s = w.document.createElement('script');
     s.textContent = code;
