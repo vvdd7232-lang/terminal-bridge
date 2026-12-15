@@ -34,8 +34,11 @@ const content = read('content.css');
 const optionsHtml = read('options.html');
 const optionsCss = read('options.css');
 const popupHtml = read('popup.html');
+const popupJs = read('popup.js');
 const panelJs = read('ax-panel.js');
 const coreJs = read('ax-core.js');
+const iconsJs = read('ax-icons.js');
+const optionsActivityJs = read('options-activity.js');
 const optionsJs = read('options.js');
 const bgJs = read('background.js');
 const manifest = JSON.parse(read('manifest.json'));
@@ -75,11 +78,29 @@ for (const [name, html] of [['options.html', optionsHtml], ['popup.html', popupH
   check(name + ': нет «жёстких» hex-цветов в разметке стилей',
     !/(color|background)\s*:\s*#[0-9a-f]{3,6}\s*;/i.test(pageStyles), 'найден hex в стилях');
 }
+check('собственный векторный логотип подключён к настройкам и popup',
+  optionsHtml.includes('icons/terminalbridge-mark.svg') && popupHtml.includes('icons/terminalbridge-mark.svg') &&
+  fs.existsSync(path.join(EXT_DIR, 'icons/terminalbridge-mark.svg')));
+check('логотип для action/icon сформирован в размерах 16, 48 и 128 px',
+  [16, 48, 128].every((size) => {
+    const png = fs.readFileSync(path.join(EXT_DIR, 'icons/icon' + size + '.png'));
+    return png.readUInt32BE(16) === size && png.readUInt32BE(20) === size;
+  }));
+check('единый модуль иконок загружается до рендерера достижений',
+  /<script src="ax-icons\.js"><\/script>\s*<script src="options-activity\.js"><\/script>/.test(optionsHtml) &&
+  /function create\(/.test(iconsJs) && /AXIcons\.create/.test(optionsActivityJs));
+check('интерфейсные тексты не содержат emoji',
+  !/[\u{1F000}-\u{1FAFF}\uFE0F⚙✅⚠❌✨⚡⌨🗣⏹✋⏭⛔⏳★☆]/u.test(
+    [optionsHtml, popupHtml, optionsJs, optionsActivityJs, popupJs, panelJs, read('ax-view.js'), read('ax-chat.js')].join('\n')));
 
 console.log('\n[4] Панель и модалка получают токены из shadow root');
 check('ax-panel.js импортирует ax-ui.css', /getURL\('ax-ui\.css'\)/.test(panelJs));
 check('ax-panel.js импортирует content.css', /getURL\('content\.css'\)/.test(panelJs));
-check('есть программные иконки (без эмодзи в кнопках)', /AX\.icon = function/.test(panelJs) && /ICON_PATHS/.test(panelJs));
+check('единый SVG-каталог используется панелью с резервом на isolated worlds',
+  /AX\.icon = function/.test(panelJs) && /catalog\.create\(name, extraClass\)/.test(panelJs) &&
+  /PANEL_ICON_FALLBACKS/.test(panelJs) &&
+  ['manifest.json', 'manifest.chrome.json'].every((name) =>
+    JSON.parse(read(name)).content_scripts[0].js.includes('ax-icons.js')));
 check('applyPanelAppearance ставит data-ax-theme на хосте', /setAttribute\('data-ax-theme'/.test(coreCode));
 // Токены обязаны быть объявлены и на :host — иначе внутри shadow root
 // не работают отступы/радиусы/тени (padding: var(--ax-s-5) → 0).
@@ -92,6 +113,27 @@ for (const group of ['radii', 'spacing', 'shadow', 'fonts']) {
 }
 check('тёмная тема продублирована на :host для shadow root',
   /:host\(\[data-ax-theme="dark"\]\)/.test(uiCode));
+const styledPanelCss = content.slice(content.indexOf('/* ---------- стили оформления: Linear / Warp / Glass ----------'));
+check('Linear/Warp/Glass не фиксируют тёмные поверхности поверх выбранной темы',
+  /background: var\(--ax-surface\)/.test(styledPanelCss) &&
+  /background: var\(--ax-surface-2\)/.test(styledPanelCss) &&
+  !/background:\s*#(?:090a0f|050609|0d1017|07090e)\b/i.test(styledPanelCss));
+check('вывод панели использует тему через --ax-code-bg',
+  (styledPanelCss.match(/background: var\(--ax-code-bg\)/g) || []).length >= 3);
+check('настройки дают Warp и Glass заметные отличия, а не только радиусы',
+  ['warp', 'glass'].every((style) =>
+    optionsCss.includes('html[data-ax-style="' + style + '"] body') &&
+    optionsCss.includes('html[data-ax-style="' + style + '"] details.card') &&
+    optionsCss.includes('html[data-ax-style="' + style + '"] .sidenav')));
+check('popup получает отдельные визуальные правила для Warp и Glass',
+  ['warp', 'glass'].every((style) =>
+    uiCode.includes('html[data-ax-style="' + style + '"] body.ax-ui') &&
+    uiCode.includes('html[data-ax-style="' + style + '"] .check')));
+check('подпись стиля обещает обновление всей страницы, popup и панелей',
+  /всю страницу настроек, всплывающее меню и панели под кодом/.test(optionsHtml));
+check('страница настроек получила новую адаптивную оболочку',
+  /radial-gradient\([\s\S]*?var\(--ax-accent-soft\)/.test(optionsCss) &&
+  /@media \(max-width: 600px\)/.test(optionsCss) && /prefers-reduced-motion: reduce/.test(optionsCss));
 check('в JS больше нет дубля токенов (источник правды — CSS)',
   !/PANEL_THEME_VARS/.test(coreCode) && !/setProperty\('--ax-/.test(coreCode));
 
@@ -144,6 +186,11 @@ for (const p of PALETTES) {
   check('палитра ' + p + ' разрешена в JS',
     new RegExp("'" + p + "'").test(coreJs) && new RegExp("'" + p + "'").test(optionsJs));
 }
+check('выбранный радиус имеет приоритет над формой базового стиля',
+  ui.indexOf('/* ---------- скругление ----------') > ui.indexOf('/* ---------- стили оформления (Linear, Warp, Glass) ----------'));
+check('плотность применяется к страницам расширения и shadow-панелям',
+  /html\[data-ax-density="compact"\]/.test(ui) && /html\[data-ax-density="spacious"\]/.test(ui) &&
+  /\[data-ax-density="compact"\] \.ax-shadow-content/.test(ui));
 for (const r of RADII) {
   check('скругление ' + r + ' переопределяет токены радиуса',
     ui.includes('[data-ax-radius="' + r + '"]') && /\[data-ax-radius="[a-z]+"\][^{]*\{[^}]*--ax-r-xs/.test(ui));

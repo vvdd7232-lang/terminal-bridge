@@ -319,7 +319,7 @@
 .ax-warn-box code {
   background: var(--ax-surface-2);
   padding: 1px 4px;
-  border-radius: 4px;
+  border-radius: var(--ax-r-xs);
 }
 
 /* Подблок внутри карточки (раздел «Экспериментальное») */
@@ -521,18 +521,22 @@
 /* ---------- плотность ----------
  * Меняем вертикальные отступы и кегль панели, чтобы уместилось больше вывода
  * на экране (compact) или стало проще читать (spacious). */
+html[data-ax-density="compact"],
 :host([data-ax-density="compact"]),
 [data-ax-density="compact"] .ax-shadow-content {
   --ax-fs-md: 12px;
 }
+html[data-ax-density="compact"] .ax-ui .ax-btn,
 :host([data-ax-density="compact"]) .ax-btn {
   padding: 5px 9px;
   font-size: var(--ax-fs-xs);
 }
+html[data-ax-density="spacious"],
 :host([data-ax-density="spacious"]),
 [data-ax-density="spacious"] .ax-shadow-content {
   --ax-fs-md: 14px;
 }
+html[data-ax-density="spacious"] .ax-ui .ax-btn,
 :host([data-ax-density="spacious"]) .ax-btn {
   padding: 9px 15px;
   font-size: var(--ax-fs-md);
@@ -659,34 +663,6 @@ html[data-ax-theme="dark"][data-ax-palette="amethyst"] .ax-ui-auto,
   --ax-info: #a78bfa;
 }
 
-/* ---------- скругление ----------
- * Токены переопределяются целиком, иначе «плиточное» оставило бы
- * скруглёнными чипы, поля и тосты.
- *
- * Про «таблетку»: 999px ставим ТОЛЬКО мелким токенам (sm/pill), которыми
- * рисуют кнопки, поля и чипы. Крупные (md/lg) получают умеренные значения —
- * при 999px широкая карточка превращается в эллипс. */
-[data-ax-radius="none"],
-:host([data-ax-radius="none"]) {
-  --ax-r-xs: 0px; --ax-r-sm: 0px; --ax-r-md: 0px;
-  --ax-r-lg: 0px; --ax-r-pill: 0px;
-}
-[data-ax-radius="sharp"],
-:host([data-ax-radius="sharp"]) {
-  --ax-r-xs: 2px; --ax-r-sm: 3px; --ax-r-md: 4px;
-  --ax-r-lg: 5px; --ax-r-pill: 8px;
-}
-[data-ax-radius="round"],
-:host([data-ax-radius="round"]) {
-  --ax-r-xs: 10px; --ax-r-sm: 14px; --ax-r-md: 18px;
-  --ax-r-lg: 24px; --ax-r-pill: 999px;
-}
-[data-ax-radius="pill"],
-:host([data-ax-radius="pill"]) {
-  --ax-r-xs: 8px; --ax-r-sm: 999px; --ax-r-md: 20px;
-  --ax-r-lg: 28px; --ax-r-pill: 999px;
-}
-
 /* ---------- стили оформления (Linear, Warp, Glass) ---------- */
 
 [data-ax-style="linear"],
@@ -714,6 +690,35 @@ html[data-ax-style="glass"] {
   --ax-r-sm: 10px;
   --ax-r-md: 16px;
   --ax-r-lg: 20px;
+}
+
+/* ---------- скругление ----------
+ * Этот блок стоит ПОСЛЕ токенов стиля, чтобы выбранный радиус был
+ * авторитетным во всех компонентах. Токены переопределяются целиком, иначе
+ * «плиточное» оставило бы скруглёнными чипы, поля и тосты.
+ *
+ * Про «таблетку»: 999px ставим ТОЛЬКО мелким токенам (sm/pill), которыми
+ * рисуют кнопки, поля и чипы. Крупные (md/lg) получают умеренные значения —
+ * при 999px широкая карточка превращается в эллипс. */
+[data-ax-radius="none"],
+:host([data-ax-radius="none"]) {
+  --ax-r-xs: 0px; --ax-r-sm: 0px; --ax-r-md: 0px;
+  --ax-r-lg: 0px; --ax-r-pill: 0px;
+}
+[data-ax-radius="sharp"],
+:host([data-ax-radius="sharp"]) {
+  --ax-r-xs: 2px; --ax-r-sm: 3px; --ax-r-md: 4px;
+  --ax-r-lg: 5px; --ax-r-pill: 8px;
+}
+[data-ax-radius="round"],
+:host([data-ax-radius="round"]) {
+  --ax-r-xs: 10px; --ax-r-sm: 14px; --ax-r-md: 18px;
+  --ax-r-lg: 24px; --ax-r-pill: 999px;
+}
+[data-ax-radius="pill"],
+:host([data-ax-radius="pill"]) {
+  --ax-r-xs: 8px; --ax-r-sm: 999px; --ax-r-md: 20px;
+  --ax-r-lg: 28px; --ax-r-pill: 999px;
 }
 
 /* ---------- фирменные улучшения дизайна ---------- */
@@ -951,4 +956,57 @@ html[data-ax-style="glass"] {
   :host([data-ax-cat="on"]) .ax-btn-run:hover::after {
     animation: none;
   }
+}
+
+/* Shared pop-up skin: keep the three style choices distinct outside the chat
+   panel too. The settings page has its own richer layout rules in options.css. */
+html[data-ax-style="warp"] body.ax-ui {
+  background-color: var(--ax-bg);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--ax-accent) 8%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--ax-accent) 8%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+html[data-ax-style="warp"] .head {
+  border-bottom: 2px solid var(--ax-accent);
+  background: var(--ax-surface-2);
+}
+html[data-ax-style="warp"] .style-bar,
+html[data-ax-style="warp"] .check,
+html[data-ax-style="warp"] .steps {
+  border-radius: 6px;
+  border-color: var(--ax-accent-ring);
+  box-shadow: inset 0 0 0 1px var(--ax-accent-soft);
+}
+html[data-ax-style="warp"] h3,
+html[data-ax-style="warp"] .head .ver,
+html[data-ax-style="warp"] .steps code {
+  font-family: var(--ax-font-mono);
+}
+html[data-ax-style="warp"] .check { border-left: 3px solid var(--ax-accent); }
+
+html[data-ax-style="glass"] body.ax-ui {
+  background-image:
+    radial-gradient(380px circle at 0% 0%, var(--ax-accent-soft), transparent 58%),
+    radial-gradient(320px circle at 100% 45%, color-mix(in srgb, var(--ax-info) 12%, transparent), transparent 62%);
+}
+html[data-ax-style="glass"] .head,
+html[data-ax-style="glass"] .style-bar,
+html[data-ax-style="glass"] .check,
+html[data-ax-style="glass"] .steps,
+html[data-ax-style="glass"] #status {
+  background: color-mix(in srgb, var(--ax-surface) 72%, transparent);
+  border-color: color-mix(in srgb, var(--ax-border-strong) 72%, transparent);
+  backdrop-filter: blur(18px) saturate(155%);
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
+}
+html[data-ax-style="glass"] .head {
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--ax-accent) 10%, transparent);
+}
+html[data-ax-style="glass"] .check,
+html[data-ax-style="glass"] .steps {
+  border-radius: 16px;
+}
+html[data-ax-style="glass"] .mark {
+  filter: drop-shadow(0 4px 12px var(--ax-accent-soft));
 }

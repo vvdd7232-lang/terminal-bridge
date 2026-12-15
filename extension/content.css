@@ -669,6 +669,8 @@
 }
 
 .ax-palette-actions .ax-btn:hover { color: var(--ax-text); }
+.ax-palette-actions .ax-btn.is-pinned { color: var(--ax-accent); background: var(--ax-accent-soft); }
+.ax-palette-actions .ax-btn .ax-ico { width: 15px; height: 15px; }
 
 .ax-palette-empty {
   display: flex;
@@ -840,9 +842,9 @@
 /* 1. Linear: строгий минимализм, глубокий тёмный фон, тонкие полупрозрачные границы */
 :host([data-ax-style="linear"].ax-exec-panel),
 .ax-exec-panel[data-ax-style="linear"] {
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  background: #090a0f !important;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid var(--ax-border) !important;
+  background: var(--ax-surface) !important;
+  box-shadow: var(--ax-shadow-2) !important;
   border-radius: var(--ax-r-sm) !important;
 }
 :host([data-ax-style="linear"]) .ax-exec-badge,
@@ -859,16 +861,16 @@
 }
 :host([data-ax-style="linear"]) .ax-exec-output,
 .ax-exec-panel[data-ax-style="linear"] .ax-exec-output {
-  background: #050609 !important;
-  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  background: var(--ax-code-bg) !important;
+  border: 1px solid var(--ax-border) !important;
 }
 
 /* 2. Warp: терминал разработчика с точками macOS и промптом $ */
 :host([data-ax-style="warp"].ax-exec-panel),
 .ax-exec-panel[data-ax-style="warp"] {
-  border: 1px solid #232938 !important;
-  background: #0d1017 !important;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid var(--ax-border-strong) !important;
+  background: var(--ax-surface-2) !important;
+  box-shadow: var(--ax-shadow-3) !important;
   border-radius: var(--ax-r-md) !important;
 }
 :host([data-ax-style="warp"]) .ax-exec-header::before,
@@ -899,19 +901,20 @@
 }
 :host([data-ax-style="warp"]) .ax-exec-output,
 .ax-exec-panel[data-ax-style="warp"] .ax-exec-output {
-  background: #07090e !important;
-  border: 1px solid #1a202c !important;
+  background: var(--ax-code-bg) !important;
+  border: 1px solid var(--ax-border) !important;
   box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.4) !important;
 }
 
 /* 3. Glass: матовое парящее стекло с размытием и неоновым свечением */
 :host([data-ax-style="glass"].ax-exec-panel),
 .ax-exec-panel[data-ax-style="glass"] {
-  background: rgba(18, 22, 36, 0.75) !important;
-  backdrop-filter: blur(24px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), 0 0 30px -4px var(--ax-accent-soft) !important;
+  background: var(--ax-surface) !important;
+  background: color-mix(in srgb, var(--ax-surface) 82%, transparent) !important;
+  backdrop-filter: blur(24px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(150%) !important;
+  border: 1px solid var(--ax-border-strong) !important;
+  box-shadow: var(--ax-shadow-3), 0 0 30px -4px var(--ax-accent-soft) !important;
   border-radius: var(--ax-r-lg) !important;
 }
 :host([data-ax-style="glass"]) .ax-exec-badge,
@@ -921,12 +924,11 @@
 }
 :host([data-ax-style="glass"]) .ax-btn-run,
 .ax-exec-panel[data-ax-style="glass"] .ax-btn-run {
-  border-radius: var(--ax-r-pill) !important;
   box-shadow: 0 4px 18px var(--ax-accent-soft) !important;
 }
 :host([data-ax-style="glass"]) .ax-exec-output,
 .ax-exec-panel[data-ax-style="glass"] .ax-exec-output {
-  background: rgba(10, 12, 20, 0.8) !important;
+  background: var(--ax-code-bg) !important;
   backdrop-filter: blur(12px) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid var(--ax-border) !important;
 }

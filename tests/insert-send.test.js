@@ -21,7 +21,7 @@ const path = require('path');
 const { JSDOM } = require('jsdom');
 
 const EXT_DIR = path.join(__dirname, '..', 'extension');
-const AX_FILES = ['ax-detector.js', 'ax-core.js', 'ax-chat.js', 'ax-state.js', 'ax-view.js', 'ax-panel.js', 'content.js'];
+const AX_FILES = ['ax-detector.js', 'ax-core.js', 'ax-chat.js', 'ax-state.js', 'ax-view.js', 'ax-icons.js', 'ax-panel.js', 'content.js'];
 const AX_SOURCES = AX_FILES.map((f) => ({ name: f, code: fs.readFileSync(path.join(EXT_DIR, f), 'utf8') }));
 
 let passed = 0;

@@ -22,7 +22,7 @@ const { JSDOM } = require('jsdom');
 // Раньше был один content.js; после рефакторинга логика разложена по файлам,
 // и тест грузит их все в один jsdom-контекст.
 const EXT_DIR = path.join(__dirname, '..', 'extension');
-const AX_FILES = ['ax-detector.js', 'ax-core.js', 'ax-chat.js', 'ax-state.js', 'ax-view.js', 'ax-panel.js', 'content.js'];
+const AX_FILES = ['ax-detector.js', 'ax-core.js', 'ax-chat.js', 'ax-state.js', 'ax-view.js', 'ax-icons.js', 'ax-panel.js', 'content.js'];
 const AX_SOURCES = AX_FILES.map((f) => ({ name: f, code: fs.readFileSync(path.join(EXT_DIR, f), 'utf8') }));
 
 // Мини-картинка 1x1 PNG

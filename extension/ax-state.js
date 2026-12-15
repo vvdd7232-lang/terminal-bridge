@@ -250,7 +250,7 @@
         try { passed = !!a.test(s); } catch (e) { passed = false; }
         if (!passed) continue;
         s.unlocked.push({ id: a.id, t: Date.now() });
-        try { AX.toast((a.icon || '🏆') + ' Достижение: ' + a.title, 5000); } catch (e) { /* ignore */ }
+        try { AX.toast('Достижение открыто: ' + a.title, 5000); } catch (e) { /* ignore */ }
       }
     } catch (e) { /* ignore */ }
   };

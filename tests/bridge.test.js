@@ -147,6 +147,8 @@ async function runPopupChecks() {
   Object.assign(env.store.sync, {
     serverUrl: 'http://127.0.0.1:8765', timeout: 45, requireConfirm: false,
     autoExecute: true, autoInsert: true, autoSend: false, autoDelay: 5,
+    uiTheme: 'dark', uiStyle: 'glass', uiPalette: 'ocean', uiRadius: 'round',
+    uiBtnStyle: 'outline', uiDensity: 'spacious',
   });
   env.store.local.authToken = 'POPUP-TOK';
   await env.w.load();
@@ -162,6 +164,13 @@ async function runPopupChecks() {
   check('проверка связи выполнена', env.sent.some((m) => m.type === 'AX_PING'), env.sent.map((m) => m.type));
   check('статус «на связи»', /связи/i.test(g('status').textContent), g('status').textContent);
   check('версия показана', /2\.6\.1/.test(g('ver').textContent), g('ver').textContent);
+  check('тема, палитра, скругление, кнопки и плотность глобально применены в popup',
+    ['data-ax-theme=dark', 'data-ax-style=glass', 'data-ax-palette=ocean',
+      'data-ax-radius=round', 'data-ax-btn=outline', 'data-ax-density=spacious']
+      .every((pair) => {
+        const [name, value] = pair.split('=');
+        return env.w.document.documentElement.getAttribute(name) === value;
+      }));
 
   console.log('\n[10] popup: сохранение и недоступный сервер');
   g('timeout').value = '120';

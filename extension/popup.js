@@ -43,10 +43,13 @@ function clamp(v, lo, hi, fb) {
 async function load() {
   let d;
   try {
-    d = await axStorageGet('sync', ['serverUrl', 'timeout', 'requireConfirm', 'autoExecute', 'autoInsert', 'autoSend', 'autoDelay', 'uiStyle']);
+    d = await axStorageGet('sync', [
+      'serverUrl', 'timeout', 'requireConfirm', 'autoExecute', 'autoInsert', 'autoSend', 'autoDelay',
+      'uiTheme', 'uiStyle', 'uiPalette', 'uiRadius', 'uiBtnStyle', 'uiDensity',
+    ]);
   } catch {
     $('status').className = 'status err';
-    $('status').textContent = '❌ Не удалось прочитать настройки (расширение обновляется? закрой попап и открой заново)';
+    $('status').textContent = 'Не удалось прочитать настройки (расширение обновляется? закрой попап и открой заново)';
     return;
   }
   if (d.serverUrl) $('serverUrl').value = d.serverUrl;
@@ -57,13 +60,37 @@ async function load() {
   $('autoSend').checked = d.autoSend === true;
   if (d.autoDelay != null) $('autoDelay').value = d.autoDelay;
   
-  // Стиль оформления
+  // Оформление в popup использует те же глобальные токены и значения, что
+  // страница настроек и панели сайта. Раньше popup применял только стиль,
+  // поэтому тема, палитра и геометрия выглядели как отдельный интерфейс.
+  applyPopupAppearance(d);
   initStyleSwitcher(d.uiStyle || 'linear');
 
   loaded = true;
   updateWarn();
   try { $('ver').textContent = 'v' + axApi.runtime.getManifest().version; } catch {}
   ping();
+}
+
+function applyPopupAppearance(settings) {
+  const root = document.documentElement;
+  const values = {
+    'data-ax-style': [settings.uiStyle, ['linear', 'warp', 'glass'], 'linear'],
+    'data-ax-palette': [settings.uiPalette, ['indigo', 'ocean', 'emerald', 'sunset', 'amethyst'], 'indigo'],
+    'data-ax-radius': [settings.uiRadius, ['none', 'sharp', 'soft', 'round', 'pill'], 'soft'],
+    'data-ax-btn': [settings.uiBtnStyle, ['soft', 'solid', 'outline', 'flat', 'tile'], 'soft'],
+    'data-ax-density': [settings.uiDensity, ['compact', 'normal', 'spacious'], 'normal'],
+  };
+  Object.entries(values).forEach(([attr, [value, allowed, fallback]]) => {
+    const selected = allowed.includes(value) ? value : fallback;
+    if (selected === fallback) root.removeAttribute(attr);
+    else root.setAttribute(attr, selected);
+  });
+
+  // `auto` намеренно снимает явную тему, чтобы сработал prefers-color-scheme.
+  const theme = ['light', 'dark'].includes(settings.uiTheme) ? settings.uiTheme : 'auto';
+  if (theme === 'auto') root.removeAttribute('data-ax-theme');
+  else root.setAttribute('data-ax-theme', theme);
 }
 
 function initStyleSwitcher(currentStyle) {
@@ -74,7 +101,7 @@ function initStyleSwitcher(currentStyle) {
     const btns = seg.querySelectorAll('.style-btn');
     btns.forEach((b) => b.classList.toggle('active', b.getAttribute('data-v') === style));
   };
-  setStyle(currentStyle);
+  setStyle(['linear', 'warp', 'glass'].includes(currentStyle) ? currentStyle : 'linear');
 
   seg.onclick = async (e) => {
     const btn = e.target.closest('.style-btn');
@@ -96,7 +123,7 @@ async function ping() {
   const pr = axApi.runtime.sendMessage({ type: 'AX_PING', serverUrl });
   const fmtPing = (info) => {
     const v = info && info.version ? 'v' + info.version : '';
-    const p = info && info.port ? ' (порт ' + info.port + ')' : '';
+    const p = info && info.port ? '(порт ' + info.port + ')' : '';
     return 'Сервер ' + (v ? v + ' ' : '') + 'на связи' + p;
   };
   if (pr && pr.then) {
@@ -108,18 +135,18 @@ async function ping() {
         }
         if (info.auth_required && info.auth_ok === false) {
           box.className = 'status err';
-          box.textContent = '⚠️ Сервер на связи, но токен не принят. Обнови server.py или открой ссылку из его консоли.';
+          box.textContent = 'Сервер на связи, но токен не принят. Обнови server.py или открой ссылку из его консоли.';
         } else {
           box.className = 'status ok';
-          box.textContent = '✅ ' + fmtPing(info) + (resp.autoDiscovered ? ' [найден]' : '');
+          box.textContent = fmtPing(info) + (resp.autoDiscovered ? ' [найден]' : '');
         }
       } else {
         box.className = 'status err';
-        box.textContent = '❌ Сервер недоступен (' + ((resp && resp.error) || 'нет ответа') + '). Запустите: python server.py';
+        box.textContent = 'Сервер недоступен (' + ((resp && resp.error) || 'нет ответа') + '). Запустите: python server.py';
       }
     }).catch((err) => {
       box.className = 'status err';
-      box.textContent = '❌ Сервер недоступен (' + ((err && err.message) || 'нет ответа') + '). Запустите: python server.py';
+      box.textContent = 'Сервер недоступен (' + ((err && err.message) || 'нет ответа') + '). Запустите: python server.py';
     });
   } else {
     chrome.runtime.sendMessage({ type: 'AX_PING', serverUrl }, (resp) => {
@@ -131,15 +158,15 @@ async function ping() {
         }
         if (info.auth_required && info.auth_ok === false) {
           box.className = 'status err';
-          box.textContent = '⚠️ Сервер на связи, но токен не принят. Обнови server.py или открой ссылку из его консоли.';
+          box.textContent = 'Сервер на связи, но токен не принят. Обнови server.py или открой ссылку из его консоли.';
         } else {
           box.className = 'status ok';
-          box.textContent = '✅ ' + fmtPing(info) + (resp.autoDiscovered ? ' [найден]' : '');
+          box.textContent = fmtPing(info) + (resp.autoDiscovered ? ' [найден]' : '');
         }
       } else {
         box.className = 'status err';
         const msg = (err && err.message) || (resp && resp.error) || 'нет ответа';
-        box.textContent = '❌ Сервер недоступен (' + msg + '). Запустите: python server.py';
+        box.textContent = 'Сервер недоступен (' + msg + '). Запустите: python server.py';
       }
     });
   }
@@ -199,8 +226,8 @@ $('copyPrompt').onclick = async () => {
       ta.remove();
     }
     if (ok) {
-      $('copyPrompt').textContent = '✅ Промпт скопирован!';
-      setTimeout(() => ($('copyPrompt').textContent = '📋 Скопировать промпт для ИИ'), 2000);
+      $('copyPrompt').textContent = 'Промпт скопирован!';
+      setTimeout(() => ($('copyPrompt').textContent = 'Скопировать промпт для ИИ'), 2000);
     } else {
       alert('Не удалось скопировать. Полный промпт лежит в файле SYSTEM_PROMPT.md');
     }

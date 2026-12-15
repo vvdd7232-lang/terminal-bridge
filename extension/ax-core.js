@@ -92,13 +92,13 @@
       const dot = document.getElementById('ax-server-dot');
       if (dot) {
         dot.className = 'ax-offline';
-        dot.textContent = '⚡ exec: обнови страницу (F5)';
+        dot.textContent = 'exec: обнови страницу (F5)';
         dot.title = 'Расширение было обновлено/перезагружено — нажми F5';
         dot.onclick = () => location.reload();
         dot.ondblclick = null;
       }
     } catch (e) { /* ignore */ }
-    try { AX.toast('⚡ Расширение обновлено — обнови вкладку (F5)', 3000, true); } catch (e) { /* ignore */ }
+    try { AX.toast('Расширение обновлено — обнови вкладку (F5)', 3000, true); } catch (e) { /* ignore */ }
   };
 
   AX.safeSend = function (msg, cb) {

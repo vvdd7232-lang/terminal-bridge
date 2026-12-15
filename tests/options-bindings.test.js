@@ -96,7 +96,7 @@ function loadOptionsPage(opts) {
     },
   });
   const w = dom.window;
-  for (const f of ['theme-boot.js', 'prompt.js', 'options-activity.js', 'options-mcp.js', 'options.js']) {
+  for (const f of ['theme-boot.js', 'prompt.js', 'options-activity.js', 'options-mcp.js', 'options-presets.js', 'options.js']) {
     const code = fs.readFileSync(path.join(EXT_DIR, f), 'utf8');
     const s = w.document.createElement('script');
     s.textContent = code;
@@ -314,7 +314,28 @@ async function run() {
   check('«Удалить» убрал профиль из storage',
     !(store.sync.axProfiles && store.sync.axProfiles['Работа']));
 
-  console.log('\n[12] Промпт: раздел про автопилот зависит от настройки');
+  console.log('\n[12] Пресеты настроек применяются и сохраняются');
+  const serverUrlBeforePreset = $('serverUrl').value;
+  click(w.document.querySelector('[data-setting-preset="capabilities"]'));
+  await waitFor(() => store.sync.mcpEnabled === true && store.sync.maxOutputChars === 128000, 2000).catch(() => {});
+  check('«Максимум возможностей» включает инструменты и расширенный вывод вручную',
+    store.sync.paletteEnabled === true && store.sync.mcpEnabled === true &&
+    store.sync.autoExecute === false && store.sync.maxOutputChars === 128000);
+  click(w.document.querySelector('[data-setting-preset="full"]'));
+  await waitFor(() => store.sync.autoExecute === true && store.sync.autoSend === true, 2000).catch(() => {});
+  check('«Полный доступ» включает автовыполнение и отправку, сохраняя подтверждение опасных команд',
+    store.sync.autoExecute === true && store.sync.autoInsert === true &&
+    store.sync.autoSend === true && store.sync.requireConfirm === true);
+  click(w.document.querySelector('[data-setting-preset="small"]'));
+  await waitFor(() => store.sync.maxOutputChars === 8000 && store.sync.mcpEnabled === false, 2000).catch(() => {});
+  check('«Мелкие задачи · минимум» выключает автоматизацию и включает компактные лимиты',
+    store.sync.autoExecute === false && store.sync.autoInsert === false &&
+    store.sync.autoSend === false && store.sync.maxOutputChars === 8000 &&
+    store.sync.panelSize === 'compact' && store.sync.uiDensity === 'compact');
+  check('пресеты не перезаписывают адрес сервера', $('serverUrl').value === serverUrlBeforePreset &&
+    store.sync.serverUrl === serverUrlBeforePreset);
+
+  console.log('\n[13] Промпт: раздел про автопилот зависит от настройки');
   check('prompt.js отдал AX_buildPrompt', typeof w.AX_buildPrompt === 'function');
   check('базовый промпт содержит правило execute',
     /ТРИ ПРАВИЛА/.test(w.AX_PROMPT) && /execute/.test(w.AX_PROMPT));

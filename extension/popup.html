@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TerminalBridge — powered by Marusya</title>
 <link rel="stylesheet" href="ax-ui.css">
 <style>
@@ -95,22 +96,22 @@
   }
   #status.ok {
     color: var(--ax-success);
-    border-color: rgba(15, 157, 88, 0.28);
+    border-color: var(--ax-success-soft);
     background: var(--ax-success-soft);
   }
   #status.ok::before {
     background: var(--ax-success);
-    box-shadow: 0 0 0 3px rgba(15, 157, 88, 0.25);
+    box-shadow: 0 0 0 3px var(--ax-success-soft);
     animation: ax-pulse 2.4s ease-in-out infinite;
   }
   #status.err {
     color: var(--ax-danger);
-    border-color: rgba(217, 45, 32, 0.28);
+    border-color: var(--ax-danger-soft);
     background: var(--ax-danger-soft);
   }
   #status.err::before {
     background: var(--ax-danger);
-    box-shadow: 0 0 0 3px rgba(217, 45, 32, 0.25);
+    box-shadow: 0 0 0 3px var(--ax-danger-soft);
   }
   #status b { font-weight: 650; }
 
@@ -181,7 +182,40 @@
   }
   .steps code {
     font-family: var(--ax-font-mono); background: var(--ax-surface-2);
-    border: 1px solid var(--ax-border); border-radius: 5px; padding: 0 5px; color: var(--ax-text);
+    border: 1px solid var(--ax-border); border-radius: var(--ax-r-xs); padding: 0 5px; color: var(--ax-text);
+  }
+
+  /* A calmer, more tactile popup that still follows the shared theme tokens. */
+  body {
+    background:
+      radial-gradient(340px circle at 100% 0%, var(--ax-accent-soft), transparent 55%),
+      var(--ax-bg);
+  }
+  .head {
+    padding: 16px 17px 14px;
+    background: var(--ax-surface);
+    border-bottom-color: var(--ax-border);
+  }
+  .mark { border: 1px solid var(--ax-accent-ring); }
+  .head-text b { letter-spacing: -0.035em; }
+  .style-bar { padding-block: 9px; }
+  main { padding: 15px 17px 18px; }
+  #status { min-height: 42px; }
+  .check {
+    box-shadow: none;
+    transition: border-color var(--ax-dur) var(--ax-ease), background var(--ax-dur) var(--ax-ease), transform var(--ax-dur) var(--ax-ease);
+  }
+  .check:hover { background: var(--ax-surface-2); transform: translateY(-1px); }
+  .actions .ax-btn { min-height: 38px; }
+  .steps { line-height: 1.55; }
+  .mark {
+    width: 40px; height: 40px; border: 0; border-radius: 0;
+    background: transparent; box-shadow: none;
+  }
+  .mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  @media (prefers-reduced-motion: reduce) {
+    #status.ok::before { animation: none; }
+    .check { transition: none; }
   }
 </style>
 </head>
@@ -190,7 +224,6 @@
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/></symbol>
     <symbol id="i-server" viewBox="0 0 24 24"><path d="M4 5h16v5H4zM4 14h16v5H4zM8 7.5h.01M8 16.5h.01"/></symbol>
     <symbol id="i-robot" viewBox="0 0 24 24"><path d="M12 3v2M7 8h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2Zm3 4v2.2m4-2.2v2.2M9 18v2m6-2v2"/></symbol>
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></symbol>
@@ -205,7 +238,7 @@
 </svg>
 
 <div class="head">
-  <span class="mark"><svg><use href="#i-bolt"></use></svg></span>
+  <span class="mark"><img src="icons/terminalbridge-mark.svg" alt="" width="38" height="38"></span>
   <span class="head-text">
     <b>TerminalBridge <span class="powered-badge">by Marusya</span></b>
     <span>локальный запуск команд из чата</span>
@@ -216,7 +249,7 @@
 <div class="style-bar">
   <span class="style-bar-title">Стиль:</span>
   <div class="style-seg" id="uiStyleSeg">
-    <button type="button" class="style-btn active" data-v="linear"><svg><use href="#i-bolt"></use></svg>Linear</button>
+    <button type="button" class="style-btn active" data-v="linear"><svg><use href="#i-terminal"></use></svg>Linear</button>
     <button type="button" class="style-btn" data-v="warp"><svg><use href="#i-terminal"></use></svg>Warp</button>
     <button type="button" class="style-btn" data-v="glass"><svg><use href="#i-sparkle"></use></svg>Glass</button>
   </div>

@@ -10,8 +10,8 @@
   if (!AX || !D || AX.__panelLoaded) return;
   AX.__panelLoaded = true;
 
-  const MSG_WEAK_AUTO_OFF = '🔍 EXECUTE?: автозапуск для таких блоков выключен — жми ▶ вручную (или включи «Автозапуск блоков EXECUTE?» в настройках).';
-  const MSG_LOOP_OFF = '🛑 Автопилот остановлен (зацикливание) — дальше вручную.';
+  const MSG_WEAK_AUTO_OFF = 'EXECUTE?: автозапуск для таких блоков выключен — нажми «Выполнить» вручную (или включи «Автозапуск блоков EXECUTE?» в настройках).';
+  const MSG_LOOP_OFF = 'Автопилот остановлен (зацикливание) — дальше вручную.';
 
   // ---------- модалка подтверждения ----------
   AX.confirmModal = function ({ lang, runner, command, danger, note }) {
@@ -81,7 +81,7 @@
         // Подтверждение — это действие пользователя: синтетический клик из
         // page-JS не должен запускать команду.
         if (!AX.assumeTrustedEvents && e.isTrusted === false) {
-          AX.toast('⛔ Подтверждение сгенерировано скриптом — игнорирую');
+          AX.toast('Подтверждение сгенерировано скриптом — игнорирую');
           return;
         }
         // Клик мимо окна (по фону) — отмена.
@@ -231,17 +231,17 @@
       if (!res || !res.ok) { release(); return; }
       runRunner = res.runner || runRunner;
     }
-    AX.toast('⏳ Выполняется локально…');
+    AX.toast('Выполняется локально…');
     const mySeq = ++AX.axSeq;
     sendRun(command, runRunner, (resp) => {
         release();
         if (!resp || !resp.ok) {
-          AX.toast('❌ ' + ((resp && resp.error) || 'нет ответа') + ' — запущен ли server.py?');
+          AX.toast(((resp && resp.error) || 'нет ответа') + ' — запущен ли server.py?');
           return;
         }
         const r = resp.result || {};
         if (r.blocked) {
-          AX.toast('\u26d4 Whitelist: ' + (r.error || 'команда не разрешена'));
+          AX.toast('Whitelist: ' + (r.error || 'команда не разрешена'));
           return;
         }
         AX.markExecuted(command, r.runner || runRunner);
@@ -269,7 +269,7 @@
   AX.dequeueAuto = dequeueAuto;
 
   AX.cancelAllAuto = function (msg) {
-    const text = msg || 'Автовыполнение выключено в настройках — нажмите ▶ вручную.';
+    const text = msg || 'Автовыполнение выключено в настройках — нажмите «Выполнить» вручную.';
     const queue = [...AX.autoQueue];
     AX.autoQueue.length = 0;
     if (AX.currentAuto) {
@@ -331,33 +331,46 @@
   const SHADOW_HOSTS = [];
   AX.__shadowHosts = SHADOW_HOSTS;
 
-  // Набор иконок (заменяют эмодзи: премиальнее и одинаково выглядит на всех ОС).
-  // Компактная таблица путей: собираем <svg> программно, без innerHTML.
-  const ICON_PATHS = {
+  // Все поверхности используют общий SVG-каталог, но панель не должна
+  // пропадать целиком, если браузер не предоставил общий content-script global
+  // (такое различие бывает между изолированными мирами Firefox/Chromium).
+  const PANEL_ICON_FALLBACKS = {
     bolt: 'M13 2 3 14h9l-1 8 10-12h-9l1-8Z',
     play: 'M6 3.5 19.5 12 6 20.5V3.5Z',
     copy: 'M9 9h10v10H9zM5 15V5h10',
     chat: 'M21 12a8 8 0 0 1-8 8H7l-4 3v-4.5A8 8 0 0 1 11 4h2a8 8 0 0 1 8 8Z',
-    robot: 'M12 3v2M7 8h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2Zm3 4v2.2m4-2.2v2.2M9 18v2m6-2v2',
     stop: 'M7 7h10v10H7z',
-    image: 'M3 5h18v14H3zM3 15l5-5 6 6m0 0 3-3 4 4',
+    image: 'M3 5h18v14H3zM3 15l5-5 6 6 3-3 4 4M8 9h.01',
     check: 'M20 6 9 17l-5-5',
     warn: 'M12 9.5v4m0 3.5h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z',
     chevron: 'M9.5 6l6 6-6 6',
     eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
+    terminal: 'm4 17 6-6-6-6M12 19h8',
+    sparkles: 'm12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z',
   };
-
+  let iconCatalogWarningShown = false;
   AX.icon = function (name, extraClass) {
-    const NS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(NS, 'svg');
+    let catalog = null;
+    try {
+      catalog = (typeof globalThis !== 'undefined' && globalThis.AXIcons) || window.AXIcons;
+    } catch (e) { /* use the local fallback */ }
+    if (catalog && typeof catalog.create === 'function') return catalog.create(name, extraClass);
+
+    if (!iconCatalogWarningShown) {
+      iconCatalogWarningShown = true;
+      console.warn('[AX] SVG-каталог недоступен в content script; использую запасные иконки');
+    }
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
     svg.setAttribute('class', 'ax-ico' + (extraClass ? ' ' + extraClass : ''));
-    const d = ICON_PATHS[name];
-    if (!d) return svg;
-    const path = document.createElementNS(NS, 'path');
-    path.setAttribute('d', d);
-    svg.appendChild(path);
+    const pathData = PANEL_ICON_FALLBACKS[name];
+    if (pathData) {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', pathData);
+      svg.appendChild(path);
+    }
     return svg;
   };
 
@@ -430,7 +443,7 @@
   };
 
   // Модалка подтверждения: тот же закрытый shadow root. Иначе page-JS мог
-  // напрямую «нажать» ▶ Выполнить в диалоге подтверждения.
+  // напрямую «нажать» кнопку «Выполнить» в диалоге подтверждения.
   AX.createShadowModal = function () {
     const backdrop = document.createElement('div');
     backdrop.className = 'ax-modal-backdrop';
@@ -534,7 +547,7 @@
     AX.setBtnLabel(panel.$('.ax-btn-run'), 'play', 'Выполнить');
     AX.setBtnLabel(panel.$('.ax-btn-copy'), 'copy', '');
     AX.setBtnLabel(panel.$('.ax-btn-insert'), 'chat', 'В чат');
-    AX.setBtnLabel(panel.$('.ax-btn-fix'), 'bolt', '✨ Как исправить');
+    AX.setBtnLabel(panel.$('.ax-btn-fix'), 'sparkles', 'Как исправить');
     AX.setBtnLabel(panel.$('.ax-btn-copy-out'), 'copy', '');
 
     // Структура предпросмотра команды: иконка-состояние, текст и подсказка.
@@ -667,10 +680,10 @@
       const done = () => { try { onDone && onDone(); } catch (e) { /* ignore */ } };
       if (running) {
         if (mcpRunning) {
-          AX.toast('⏹ MCP-вызов нельзя прервать — дождись ответа инструмента');
+          AX.toast('MCP-вызов нельзя прервать — дождись ответа инструмента');
         } else if (currentRunId) {
           sendAbort(currentRunId);
-          AX.toast('⏹ Прерываю процесс…');
+          AX.toast('Прерываю процесс…');
         } else {
           AX.toast('Уже выполняется — дождись результата');
         }
@@ -723,7 +736,7 @@
           stopAutoTimer();
           autoHandle.finish();
           status.className = 'ax-exec-status';
-          status.textContent = 'Действие отменено пользователем — нажмите ▶ для запуска.';
+          status.textContent = 'Действие отменено пользователем — нажмите «Выполнить» для запуска.';
           fin();
           return;
         }
@@ -738,15 +751,15 @@
         // Прерывать MCP нечем (у /abort нет run_id инструмента), поэтому кнопка
         // не должна выглядеть как «Прервать»: она лишь сообщит об этом.
         btnRun.classList.remove('ax-btn-abort');
-        AX.setBtnLabel(btnRun, 'play', '⏳ MCP…');
+        AX.setBtnLabel(btnRun, 'play', 'MCP…');
         btnRun.title = 'MCP-вызов нельзя прервать — дождись ответа инструмента';
       } else {
         btnRun.classList.add('ax-btn-abort');
-        AX.setBtnLabel(btnRun, 'stop', '⏹ Прервать');
+        AX.setBtnLabel(btnRun, 'stop', 'Прервать');
         btnRun.title = 'Остановить выполнение процесса';
       }
       status.className = 'ax-exec-status ax-running';
-      status.textContent = isAuto ? '🤖 Автопилот: выполняется…' : 'Выполняется локально…';
+      status.textContent = isAuto ? 'Автопилот: выполняется…' : 'Выполняется локально…';
       outBox.style.display = 'none';
       after.style.display = 'none';
       if (btnFix) btnFix.style.display = 'none';
@@ -781,14 +794,14 @@
           btnRun.title = '';
           if (!resp) {
             AX.noteToChat('\n[LOCAL EXEC RESULT] seq=' + mySeq + ' status=error runner=' + runRunner + ' exit=1 executed=no\n$ ' + AX.echoCommand(cmd, AX.settings.echoMode) + '\nнет ответа от расширения\n');
-            status.className = 'ax-exec-status ax-err'; status.textContent = '❌ Нет ответа от расширения.'; fin(); return;
+            status.className = 'ax-exec-status ax-err'; status.textContent = 'Нет ответа от расширения.'; fin(); return;
           }
           if (!resp.ok) {
             AX.noteToChat('\n[LOCAL EXEC RESULT] seq=' + mySeq + ' status=error runner=' + runRunner + ' exit=1 executed=no\n$ ' + AX.echoCommand(cmd, AX.settings.echoMode) + '\n' + resp.error + '\n');
             const looksConn = /fetch|abort|network|ожидания|ECONN|Failed/i.test(resp.error || '');
             status.className = 'ax-exec-status ax-err';
-            status.textContent = '❌ Ошибка: ' + resp.error + (looksConn ? ' — запущен ли server.py?' : '');
-            AX.toast('❌ ' + resp.error);
+            status.textContent = 'Ошибка: ' + resp.error + (looksConn ? ' — запущен ли server.py?' : '');
+            AX.toast(resp.error);
             fin();
             return;
           }
@@ -799,8 +812,8 @@
           if (r.blocked) {
             AX.noteToChat('\n[LOCAL EXEC RESULT] seq=' + mySeq + ' status=blocked runner=' + runRunner + ' exit=1 executed=no reason=whitelist\n$ ' + AX.echoCommand(cmd, AX.settings.echoMode) + '\n' + (r.error || '') + '\n');
             status.className = 'ax-exec-status ax-err';
-            status.textContent = '\u26d4 Whitelist: ' + (r.error || 'команда не разрешена');
-            AX.toast('\u26d4 ' + (r.error || 'Заблокировано whitelist'));
+            status.textContent = 'Whitelist: ' + (r.error || 'команда не разрешена');
+            AX.toast(r.error || 'Заблокировано whitelist');
             fin();
             return;
           }
@@ -819,7 +832,11 @@
             }
             const parts = r.venv.replace(/\\/g, '/').split('/');
             const shortName = (parts.length >= 2 ? parts[parts.length - 2] : 'venv');
-            venvBadge.textContent = '🐍 ' + shortName;
+            venvBadge.textContent = '';
+            venvBadge.appendChild(AX.icon('terminal'));
+            const venvLabel = document.createElement('span');
+            venvLabel.textContent = shortName;
+            venvBadge.appendChild(venvLabel);
             venvBadge.title = 'Virtualenv: ' + r.venv;
           }
           if (r.view) {
@@ -834,11 +851,11 @@
           const okExit = r.view ? true : (r.exit_code === 0);
           status.className = 'ax-exec-status ' + (okExit ? 'ax-ok' : 'ax-err');
           if (r.aborted) {
-            status.textContent = '⏹ Команда прервана пользователем (exit=130) #' + mySeq;
+            status.textContent = 'Команда прервана пользователем (exit=130) #' + mySeq;
           } else if (r.view) {
-            status.textContent = '🖼️ view: ' + r.view.path + ' (' + r.view.mime + ', ' + Math.round(r.view.size / 1024) + ' KB) #' + mySeq;
+            status.textContent = 'view: ' + r.view.path + ' (' + r.view.mime + ', ' + Math.round(r.view.size / 1024) + ' KB) #' + mySeq;
           } else {
-            status.textContent = (okExit ? '✅ exit=0' : '⚠️ exit=' + r.exit_code) + ' #' + mySeq + ' • stdout: ' + (r.stdout || '').length + ' симв. • stderr: ' + (r.stderr || '').length + ' симв.';
+            status.textContent = (okExit ? 'exit=0' : 'exit=' + r.exit_code) + ' #' + mySeq + ' • stdout: ' + (r.stdout || '').length + ' симв. • stderr: ' + (r.stderr || '').length + ' симв.';
           }
           outBox.textContent = lastFormatted;
           outBox.style.display = 'block';
@@ -857,7 +874,7 @@
             try {
               const input = AX.insertIntoChat('\n```text\n' + lastChatFormatted + '\n```\n');
               if (!input) {
-                AX.toast('⚠️ Поле чата не найдено — результат в буфере обмена');
+                AX.toast('Поле чата не найдено — результат в буфере обмена');
               } else if (input.__axInsertDuplicate) {
                 // Такой результат уже висит в поле (панель-дубль после
                 // перерисовки чата). Отправлять его второй раз нельзя: ИИ
@@ -907,7 +924,7 @@
     function trustedClick(e) {
       if (AX.assumeTrustedEvents) return true;
       if (e && e.isTrusted === false) {
-        AX.toast('⛔ Клик сгенерирован скриптом — игнорирую');
+        AX.toast('Клик сгенерирован скриптом — игнорирую');
         return false;
       }
       return true;
@@ -920,10 +937,10 @@
         // таймаута, у него нет run_id в /abort. Раньше кнопка бодро писала
         // «Останавливаю процесс…» и ничего не делала — врали пользователю.
         if (mcpRunning) {
-          AX.toast('⏹ MCP-вызов нельзя прервать — дождись ответа инструмента');
+          AX.toast('MCP-вызов нельзя прервать — дождись ответа инструмента');
           return;
         }
-        AX.toast('⏹ Останавливаю процесс…');
+        AX.toast('Останавливаю процесс…');
         sendAbort(currentRunId);
         return;
       }
@@ -976,7 +993,7 @@
       const cancelBtn = document.createElement('button');
       cancelBtn.className = 'ax-btn ax-btn-copy ax-btn-cancel-auto';
       AX.setBtnLabel(cancelBtn, 'stop', 'Отмена авто');
-      cancelBtn.onclick = () => { stopAutoTimer('Автозапуск отменён — нажмите ▶ вручную.'); dequeueAuto(autoHandle); };
+      cancelBtn.onclick = () => { stopAutoTimer('Автозапуск отменён — нажмите «Выполнить» вручную.'); dequeueAuto(autoHandle); };
       panel.$('.ax-exec-header').appendChild(cancelBtn);
     }
 
@@ -992,7 +1009,7 @@
       forceAutoOnce = false;
       if (autoCancelled || autoHandle.done) { finQ(); return; }
       if (!AX.settings.autoExecute) {
-        stopAutoTimer('Автовыполнение выключено в настройках — нажмите ▶ вручную.');
+        stopAutoTimer('Автовыполнение выключено в настройках — нажмите «Выполнить» вручную.');
         finQ(); return;
       }
       if (flags.weak && !AX.settings.autoWeak) {
@@ -1007,12 +1024,12 @@
       phase2 = true;
       const runLim = +AX.settings.maxAutoRuns || 0;
       if (runLim > 0 && AX.autoRunCount >= runLim) {
-        stopAutoTimer('🛑 Лимит автозапусков (' + runLim + ') на вкладку исчерпан — дальше вручную.');
+        stopAutoTimer(' Лимит автозапусков (' + runLim + ') на вкладку исчерпан — дальше вручную.');
         autoHandle.finish();
         finQ(); return;
       }
       status.className = 'ax-exec-status ax-running';
-      status.textContent = '🤖 Автопилот: жду конца генерации…';
+      status.textContent = 'Автопилот: жду конца генерации…';
       settleCancelFn = AX.waitForSettle(pre, (settled) => {
         settleCancelFn = null;
         try {
@@ -1026,30 +1043,30 @@
           }
           maybeResniff(cmd);
           if (D.isHardDangerous(cmd)) {
-            stopAutoTimer('⛔ Опасная команда: только вручную кнопкой ▶.');
+            stopAutoTimer('Опасная команда: только вручную кнопкой «Выполнить».');
             autoHandle.finish();
             finQ(); return;
           }
           const dup = AX.dupAge(cmd, panelRunner());
           if (dup > 0) {
-            stopAutoTimer('⏭ Дубль: такая команда уже выполнялась ' + dup + 'с назад — пропуск (жми ▶ для повтора).');
+            stopAutoTimer('Дубль: такая команда уже выполнялась ' + dup + 'с назад — пропуск (нажми «Выполнить» для повтора).');
             autoHandle.finish();
             finQ(); return;
           }
           if (!bypassChecks) {
             if (AX.sessionExecuted && AX.sessionExecuted.has(AX.autoRunKey(cmd, panelRunner()))) {
-              stopAutoTimer('⏭ Уже выполнялась в этой сессии — для повторного запуска нажмите ▶.');
+              stopAutoTimer('Уже выполнялась в этой сессии — для повторного запуска нажмите «Выполнить».');
               autoHandle.finish();
               finQ(); return;
             }
             const hist = AX.historyAge(cmd, panelRunner());
             if (hist > 0) {
-              stopAutoTimer('⏭ Уже выполнялась раньше (' + AX.fmtAge(hist) + ' назад) — пропуск (жми ▶ для повтора).');
+              stopAutoTimer('Уже выполнялась раньше (' + AX.fmtAge(hist) + ' назад) — пропуск (нажми «Выполнить» для повтора).');
               autoHandle.finish();
               finQ(); return;
             }
             if (!flags.forced && Date.now() - AX.AX_BOOT < AX.BOOT_GRACE_MS && createdCmd && cmd === createdCmd) {
-              stopAutoTimer('⏭ Блок уже был на странице при загрузке — автозапуск пропущен (жми ▶).');
+              stopAutoTimer('Блок уже был на странице при загрузке — автозапуск пропущен (нажми «Выполнить»).');
               autoHandle.finish();
               finQ(); return;
             }
@@ -1060,9 +1077,9 @@
           if (AX.lastAutoCommands.length > 10) AX.lastAutoCommands.shift();
           if (loopCheck.loop) {
             AX.loopBlocked = true;
-            stopAutoTimer('🛑 Зацикливание ИИ (' + loopCheck.reason + ') — автопилот остановлен, дальше вручную.');
+            stopAutoTimer(' Зацикливание ИИ (' + loopCheck.reason + ') — автопилот остановлен, дальше вручную.');
             autoHandle.finish();
-            AX.toast('🛑 Зацикливание ИИ — ' + loopCheck.reason);
+            AX.toast('Зацикливание ИИ — ' + loopCheck.reason);
             finQ(); return;
           }
           const d = +AX.settings.autoDelay;
@@ -1070,7 +1087,7 @@
           const fireAt = Date.now() + left0 * 1000;
           const tick = () => {
             const rem = Math.max(0, Math.ceil((fireAt - Date.now()) / 1000));
-            status.textContent = '🤖 Автозапуск через ' + rem + 'с… (✋ Отмена авто — остановить)';
+            status.textContent = 'Автозапуск через ' + rem + 'с… (Отмена авто — остановить)';
           };
           const fire = () => {
             AX.autoRunCount++;
@@ -1086,7 +1103,7 @@
             if (Date.now() >= fireAt) { if (autoTimer) clearInterval(autoTimer); autoTimer = null; fire(); }
             else tick();
           }, 1000);
-        } catch (e) { console.warn('[AX] auto:', e); stopAutoTimer('Ошибка автозапуска — жми ▶ вручную.'); finQ(); }
+        } catch (e) { console.warn('[AX] auto:', e); stopAutoTimer('Ошибка автозапуска — нажми «Выполнить» вручную.'); finQ(); }
       });
     }
 
@@ -1101,7 +1118,7 @@
         const fixPrompt = AX.formatFixPrompt(lastRunCmd || command, lastRunRunner || panelRunner(), lastRunResult);
         try { AX.insertIntoChat(fixPrompt); } catch (e) { /* ignore */ }
         AX.silentCopy(fixPrompt);
-        AX.toast('✨ Запрос на исправление вставлен в чат');
+        AX.toast('Запрос на исправление вставлен в чат');
       };
     }
     panel.$('.ax-btn-copy-out').onclick = async () => {
@@ -1164,8 +1181,8 @@
           Object.assign(AX.settings, patch);
           const note = Array.prototype.slice.call(panel.$$('.ax-exec-header div'))
             .filter((el) => el.tagName === 'DIV')[0];
-          if (note && flags.weak) note.textContent = '🔍 находка нестрогая (EXECUTE?) — автозапуск разрешён';
-          AX.toast('🤖 Автопилот включён полностью (выполнение + вставка + отправка)');
+          if (note && flags.weak) note.textContent = 'находка нестрогая (EXECUTE?) — автозапуск разрешён';
+          AX.toast('Автопилот включён полностью (выполнение + вставка + отправка)');
           q.remove();
           AX.loopBlocked = false;
           AX.lastAutoCommands = [];

@@ -40,7 +40,7 @@
 
   // Опасные паттерны разделены на два уровня:
   //   HARD — необратимые/разрушительные действия. Блокируют АВТОзапуск
-  //          (ручной ▶ с подтверждением по-прежнему доступен).
+  //          (ручной запуск с подтверждением по-прежнему доступен).
   //   SOFT — подозрительные конструкции динамического выполнения кода
   //          (eval/exec и аналоги), часто встречающиеся в легитимном коде:
   //          тесты, кодогенераторы, скрипты-обёртки. Автопилот их НЕ блокирует —
@@ -311,7 +311,7 @@
       id: 'timeout',
       test: (x) => /\[TIMEOUT \d+s\]/.test(x.stderr) || x.timedOut === true || x.exitCode === 124,
       title: 'Команда не успела выполниться',
-      hint: 'Увеличь таймаут (⚙️ → «Таймаут команды», сейчас действует на всю команду) или разбей работу на части. Уже напечатанный вывод сохранён.',
+      hint: 'Увеличь таймаут (Настройки → «Таймаут команды», сейчас действует на всю команду) или разбей работу на части. Уже напечатанный вывод сохранён.',
     },
     {
       id: 'unknown-command-windows',
@@ -335,7 +335,7 @@
       id: 'git-not-repo',
       test: (x) => /fatal: not a git repository/i.test(x.stderr),
       title: 'Не найден репозиторий Git (.git)',
-      hint: 'Команда выполняется не в папке проекта. Перейди в нужный каталог через `cd <папка> && git ...` или укажи «Рабочая папка для команд» в настройках (⚙️).',
+      hint: 'Команда выполняется не в папке проекта. Перейди в нужный каталог через `cd <папка> && git ...` или укажи «Рабочая папка для команд» в настройках.',
     },
     {
       id: 'git-auth',
@@ -452,7 +452,7 @@
     }
     if (serverError && !/^HTTP \d/.test(serverError)) {
       if (/cwd/i.test(serverError)) {
-        return { id: 'bad-cwd', title: 'Рабочая папка не существует', hint: 'Проверь путь в ⚙️ → «Рабочая папка для команд» — он должен существовать на диске.' };
+        return { id: 'bad-cwd', title: 'Рабочая папка не существует', hint: 'Проверь путь в настройках → «Рабочая папка для команд» — он должен существовать на диске.' };
       }
       if (/interpreter not found/i.test(serverError)) {
         return { id: 'no-interpreter', title: 'Интерпретатор не найден', hint: 'Для этой среды не установлена программа (например, node или powershell). Переключи среду на панели или установи её.' };
@@ -774,31 +774,31 @@
   // Секретов и адресов тут нет — только счётчики, поэтому держать список в
   // ax-detector безопасно: он грузится и в options, и в content.
   const ACHIEVEMENTS = [
-    { id: 'first_run', icon: '🚀', title: 'Первый запуск', desc: 'Выполнить первую команду',
+    { id: 'first_run', icon: 'rocket', title: 'Первый запуск', desc: 'Выполнить первую команду',
       goal: 1, have: (s) => s.runs || 0, test: (s) => (s.runs || 0) >= 1 },
-    { id: 'runs_10', icon: '🐾', title: 'Десять команд', desc: '10 запусков',
+    { id: 'runs_10', icon: 'footsteps', title: 'Десять команд', desc: '10 запусков',
       goal: 10, have: (s) => s.runs || 0, test: (s) => (s.runs || 0) >= 10 },
-    { id: 'runs_100', icon: '💯', title: 'Сотня', desc: '100 запусков',
+    { id: 'runs_100', icon: 'chart', title: 'Сотня', desc: '100 запусков',
       goal: 100, have: (s) => s.runs || 0, test: (s) => (s.runs || 0) >= 100 },
-    { id: 'streak_5', icon: '🔥', title: 'Пять подряд', desc: '5 успешных запусков подряд',
+    { id: 'streak_5', icon: 'activity', title: 'Пять подряд', desc: '5 успешных запусков подряд',
       goal: 5, have: (s) => s.bestStreak || 0, test: (s) => (s.bestStreak || 0) >= 5 },
-    { id: 'streak_20', icon: '⚡', title: 'Без промаха', desc: '20 успешных запусков подряд',
+    { id: 'streak_20', icon: 'target', title: 'Без промаха', desc: '20 успешных запусков подряд',
       goal: 20, have: (s) => s.bestStreak || 0, test: (s) => (s.bestStreak || 0) >= 20 },
-    { id: 'polyglot', icon: '🗣️', title: 'Полиглот', desc: 'Использовать shell, python, node и powershell',
+    { id: 'polyglot', icon: 'code', title: 'Полиглот', desc: 'Использовать shell, python, node и powershell',
       goal: 4, have: (s) => { const r = s.runners || {}; return ['shell', 'python', 'node', 'powershell'].filter((k) => (r[k] || 0) > 0).length; },
       test: (s) => { const r = s.runners || {}; return ['shell', 'python', 'node', 'powershell'].every((k) => (r[k] || 0) > 0); } },
-    { id: 'night_owl', icon: '🦉', title: 'Ночная смена', desc: '5 запусков между 0:00 и 6:00',
+    { id: 'night_owl', icon: 'moon', title: 'Ночная смена', desc: '5 запусков между 0:00 и 6:00',
       goal: 5, have: (s) => s.night || 0, test: (s) => (s.night || 0) >= 5 },
-    { id: 'view_20', icon: '🖼️', title: 'Художник', desc: '20 картинок, вставленных в чат',
+    { id: 'view_20', icon: 'image', title: 'Художник', desc: '20 картинок, вставленных в чат',
       goal: 20, have: (s) => s.view || 0, test: (s) => (s.view || 0) >= 20 },
-    { id: 'palette_25', icon: '⌨️', title: 'Мастер палитры', desc: '25 запусков из палитры команд',
+    { id: 'palette_25', icon: 'terminal', title: 'Мастер палитры', desc: '25 запусков из палитры команд',
       goal: 25, have: (s) => s.palette || 0, test: (s) => (s.palette || 0) >= 25 },
-    { id: 'auto_50', icon: '🤖', title: 'Автопилот', desc: '50 автозапусков',
+    { id: 'auto_50', icon: 'robot', title: 'Автопилот', desc: '50 автозапусков',
       goal: 50, have: (s) => s.auto || 0, test: (s) => (s.auto || 0) >= 50 },
-    { id: 'marathon', icon: '🏃', title: 'Марафон', desc: '20 команд за один день',
+    { id: 'marathon', icon: 'activity', title: 'Марафон', desc: '20 команд за один день',
       goal: 20, have: (s) => Math.max(0, ...Object.values(s.days || {}).map((v) => v || 0)),
       test: (s) => Object.values(s.days || {}).some((v) => (v || 0) >= 20) },
-    { id: 'regular', icon: '📅', title: 'Верный спутник', desc: 'Запуски в 7 разных дней',
+    { id: 'regular', icon: 'calendar', title: 'Верный спутник', desc: 'Запуски в 7 разных дней',
       goal: 7, have: (s) => Object.keys(s.days || {}).length, test: (s) => Object.keys(s.days || {}).length >= 7 },
   ];
 

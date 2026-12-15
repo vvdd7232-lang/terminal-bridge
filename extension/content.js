@@ -85,9 +85,15 @@
         if (AX.settings.autoExecute) panel._axStart();
         if (!AX.foundToastShown) {
           AX.foundToastShown = true;
-          AX.toast(AX.settings.autoExecute ? '⚡ execute-блок найден, автозапуск включён' : '⚡ execute-блок найден — кнопка ▶ под кодом');
+          AX.toast(AX.settings.autoExecute ? 'execute-блок найден, автозапуск включён' : ' execute-блок найден — кнопка «Выполнить» под кодом');
         }
-      } catch (e) { /* ignore */ }
+      } catch (e) {
+        // Не скрываем интеграционные ошибки: без этого поломка рендерера
+        // выглядела для пользователя как «расширение ничего не делает».
+        console.error('[AX] Не удалось создать панель для execute-блока', {
+          lang: info.lang, runner: info.runner, error: e,
+        });
+      }
     }
   }
   AX.scan = scan;
@@ -123,7 +129,7 @@
     if (document.getElementById('ax-server-dot')) return;
     const dot = document.createElement('div');
     dot.id = 'ax-server-dot';
-    dot.textContent = '⚡ exec: …';
+dot.textContent = 'exec: …';
     dot.title = 'TerminalBridge — powered by Marusya: клик — проверить сервер, двойной клик — диагностика блоков';
     dot.onclick = () => { pingFails = 0; checkServer(); };
     dot.ondblclick = (e) => { e.preventDefault(); debugBlocks(true); };
@@ -136,24 +142,24 @@
     if (document.hidden) return;
     if (!document.getElementById('ax-server-dot')) { try { ensureDot(); } catch (e) { /* ignore */ } }
     const dot = document.getElementById('ax-server-dot');
-    if (dot && dot.className !== 'ax-online') dot.textContent = '⚡ exec: …';
+    if (dot && dot.className !== 'ax-online') dot.textContent = 'exec: …';
     AX.safeSend({ type: 'AX_PING' }, (resp) => {
       const d = document.getElementById('ax-server-dot');
       if (!d) return;
       if (resp && resp.ok) {
         pingFails = 0;
         d.className = 'ax-online';
-        d.textContent = '⚡ exec: online';
+        d.textContent = 'exec: online';
         d.title = 'Сервер на связи: ' + JSON.stringify(resp.info);
         if (resp.info && !resp.info.version && !oldSrvWarned) {
           oldSrvWarned = true;
-          AX.toast('⚠️ server.py старый (не сообщает версию) — обнови файл, иначе часть функций не будет работать');
+          AX.toast('server.py старый (не сообщает версию) — обнови файл, иначе часть функций не будет работать');
         }
       } else {
         pingFails++;
         if (pingFails < 2) return;
         d.className = 'ax-offline';
-        d.textContent = '⚡ exec: offline';
+        d.textContent = 'exec: offline';
         d.title = 'Сервер недоступен: ' + ((resp && resp.error) || 'нет ответа') + '. Кликните для повторной проверки или запустите server.py';
       }
     });

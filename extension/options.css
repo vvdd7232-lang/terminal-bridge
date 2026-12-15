@@ -24,7 +24,7 @@
   .brand-mark {
     display: grid; place-items: center;
     width: 32px; height: 32px; flex: 0 0 auto;
-    border-radius: 10px;
+    border-radius: var(--ax-r-md);
     background: linear-gradient(140deg, var(--ax-accent), var(--ax-accent-strong));
     color: var(--ax-on-accent);
     box-shadow: var(--ax-shadow-1);
@@ -50,7 +50,7 @@
   .search-wrap kbd {
     position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
     font-size: 10px; color: var(--ax-text-faint);
-    border: 1px solid var(--ax-border); border-radius: 5px; padding: 1px 5px;
+    border: 1px solid var(--ax-border); border-radius: var(--ax-r-xs); padding: 1px 5px;
     background: var(--ax-surface-2);
   }
 
@@ -97,12 +97,12 @@
     background: var(--ax-text-faint);
     transition: all var(--ax-dur) var(--ax-ease);
   }
-  #status.ok { color: var(--ax-success); border-color: rgba(15, 157, 88, 0.25); background: var(--ax-success-soft); }
-  #status.ok::before { background: var(--ax-success); box-shadow: 0 0 0 3px rgba(15, 157, 88, 0.25); }
-  #status.err { color: var(--ax-danger); border-color: rgba(217, 45, 32, 0.25); background: var(--ax-danger-soft); }
-  #status.err::before { background: var(--ax-danger); box-shadow: 0 0 0 3px rgba(217, 45, 32, 0.25); }
-  #status.warn { color: var(--ax-warn); border-color: rgba(181, 71, 8, 0.25); background: var(--ax-warn-soft); }
-  #status.warn::before { background: var(--ax-warn); box-shadow: 0 0 0 3px rgba(181, 71, 8, 0.25); }
+  #status.ok { color: var(--ax-success); border-color: var(--ax-success-soft); background: var(--ax-success-soft); }
+  #status.ok::before { background: var(--ax-success); box-shadow: 0 0 0 3px var(--ax-success-soft); }
+  #status.err { color: var(--ax-danger); border-color: var(--ax-danger-soft); background: var(--ax-danger-soft); }
+  #status.err::before { background: var(--ax-danger); box-shadow: 0 0 0 3px var(--ax-danger-soft); }
+  #status.warn { color: var(--ax-warn); border-color: var(--ax-warn-soft); background: var(--ax-warn-soft); }
+  #status.warn::before { background: var(--ax-warn); box-shadow: 0 0 0 3px var(--ax-warn-soft); }
 
   /* Карточки-разделы */
   details.card {
@@ -120,7 +120,7 @@
   details.card > summary::-webkit-details-marker { display: none; }
   details.card > summary .card-ico {
     display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 auto;
-    border-radius: 9px; background: var(--ax-accent-soft); color: var(--ax-accent-strong);
+    border-radius: var(--ax-r-sm); background: var(--ax-accent-soft); color: var(--ax-accent-strong);
   }
   details.card > summary .card-ico svg { width: 16px; height: 16px; }
   details.card > summary .chev {
@@ -186,7 +186,7 @@
     background: var(--ax-surface-2);
   }
   .seg button {
-    border: 0; border-radius: 7px; padding: 7px 12px;
+    border: 0; border-radius: var(--ax-r-sm); padding: 7px 12px;
     background: transparent; color: var(--ax-text-muted);
     font: inherit; font-size: var(--ax-fs-sm); font-weight: 600; cursor: pointer;
     transition: background var(--ax-dur) var(--ax-ease), color var(--ax-dur) var(--ax-ease), box-shadow var(--ax-dur) var(--ax-ease);
@@ -207,7 +207,7 @@
   .banner code, .card code {
     font-family: var(--ax-font-mono); font-size: 0.94em;
     background: var(--ax-surface-2); border: 1px solid var(--ax-border);
-    padding: 1px 5px; border-radius: 5px; color: var(--ax-text);
+    padding: 1px 5px; border-radius: var(--ax-r-xs); color: var(--ax-text);
   }
 
   /* Нижняя панель действий */
@@ -229,7 +229,7 @@
 
   kbd {
     font-family: var(--ax-font-mono); font-size: 11px;
-    padding: 1px 5px; border: 1px solid var(--ax-border); border-radius: 5px;
+    padding: 1px 5px; border: 1px solid var(--ax-border); border-radius: var(--ax-r-xs);
     background: var(--ax-surface-2); color: var(--ax-text-muted);
   }
 
@@ -307,10 +307,18 @@
   .ax-prof-item .desc { margin: 0; }
   .ax-prof-item .spacer { margin-left: auto; }
   .ax-prof-empty { font-size: var(--ax-fs-xs); color: var(--ax-text-muted); }
+  .preset-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: var(--ax-s-3); margin: var(--ax-s-3) 0 var(--ax-s-4); }
+  .preset-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ax-s-2); min-width: 0; padding: var(--ax-s-3); border: 1px solid var(--ax-border); border-radius: var(--ax-r-md); background: var(--ax-surface-2); }
+  .preset-card-emphasis { border-color: var(--ax-accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ax-accent) 18%, transparent); }
+  .preset-card-head { display: flex; align-items: center; gap: var(--ax-s-2); color: var(--ax-accent); }
+  .preset-card-head h3 { margin: 0; color: var(--ax-text); font-size: var(--ax-fs-md); }
+  .preset-card p { flex: 1; margin: 0; color: var(--ax-text-muted); font-size: var(--ax-fs-sm); line-height: 1.5; }
+  .preset-card .ax-btn { margin-top: var(--ax-s-1); }
+  @media (max-width: 560px) { .preset-grid { grid-template-columns: 1fr; } }
   .ax-btn svg { width: 15px; height: 15px; }
   .kbd-inline {
     display: inline-block; font-family: var(--ax-font-mono); font-size: 11px;
-    padding: 0 4px; border: 1px solid var(--ax-border); border-radius: 4px;
+    padding: 0 4px; border: 1px solid var(--ax-border); border-radius: var(--ax-r-xs);
     background: var(--ax-surface-2);
   }
 
@@ -321,3 +329,276 @@
     .search-wrap { order: 3; max-width: none; flex-basis: 100%; }
     .brand-text span { display: none; }
   }
+
+/* ---------- polished shell: clear hierarchy, quieter chrome, better feedback ---------- */
+body {
+  background:
+    radial-gradient(700px circle at 12% -12%, var(--ax-accent-soft), transparent 58%),
+    var(--ax-bg);
+  background-attachment: fixed;
+}
+.topbar {
+  min-height: 72px;
+  padding: 12px clamp(16px, 3vw, 32px);
+  background: var(--ax-bg);
+  background: color-mix(in srgb, var(--ax-bg) 88%, transparent);
+  backdrop-filter: blur(18px) saturate(140%);
+  border-bottom-color: color-mix(in srgb, var(--ax-border) 78%, transparent);
+}
+.brand { gap: 12px; }
+.brand-mark {
+  width: 38px; height: 38px;
+  border: 1px solid var(--ax-accent-ring);
+  box-shadow: 0 6px 18px var(--ax-accent-soft);
+}
+.brand-text b { letter-spacing: -0.035em; }
+.brand-text b small { color: var(--ax-text-muted); font-size: 0.78em; }
+.search-wrap input {
+  min-height: 38px;
+  border-color: var(--ax-border);
+  border-radius: var(--ax-r-pill);
+  box-shadow: inset 0 1px 2px rgba(16, 24, 40, 0.035);
+}
+.topbar-actions .ax-btn { min-height: 38px; box-shadow: var(--ax-shadow-1); }
+.dirty-dot { box-shadow: 0 0 0 4px var(--ax-warn-soft); }
+.wrap {
+  max-width: 1240px;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: clamp(20px, 3vw, 36px);
+  padding: 28px clamp(16px, 3vw, 32px) 56px;
+}
+.sidenav {
+  top: 92px;
+  gap: 3px;
+  padding: 12px 10px;
+  border: 1px solid var(--ax-border);
+  border-radius: var(--ax-r-lg);
+  background: var(--ax-surface);
+  box-shadow: var(--ax-shadow-1);
+}
+.sidenav-title { padding: 3px 10px 6px; margin: 0; }
+.sidenav a {
+  min-height: 38px;
+  border: 1px solid transparent;
+  font-size: var(--ax-fs-sm);
+}
+.sidenav a svg { color: var(--ax-text-faint); transition: color var(--ax-dur) var(--ax-ease); }
+.sidenav a:hover { transform: translateX(2px); }
+.sidenav a.on {
+  border-color: var(--ax-accent-ring);
+  box-shadow: inset 3px 0 0 var(--ax-accent);
+}
+.sidenav a.on svg { color: var(--ax-accent); }
+.content { gap: 14px; }
+#status {
+  min-height: 44px;
+  border-radius: var(--ax-r-md);
+  box-shadow: var(--ax-shadow-1);
+}
+details.card {
+  border-color: color-mix(in srgb, var(--ax-border) 88%, transparent);
+  box-shadow: var(--ax-shadow-1);
+  transition: border-color var(--ax-dur) var(--ax-ease), box-shadow var(--ax-dur) var(--ax-ease), transform var(--ax-dur) var(--ax-ease);
+  animation: ax-options-enter 260ms var(--ax-ease) both;
+}
+details.card:hover {
+  border-color: var(--ax-border-strong);
+  box-shadow: var(--ax-shadow-2);
+}
+details.card > summary {
+  min-height: 64px;
+  padding: 14px 20px;
+  gap: 12px;
+}
+details.card > summary .card-ico {
+  width: 34px; height: 34px;
+  background: linear-gradient(145deg, var(--ax-accent-soft), var(--ax-surface-2));
+  border: 1px solid var(--ax-accent-ring);
+}
+details.card[open] > summary { border-bottom: 1px solid var(--ax-border); }
+details.card[open] > summary:hover { background: var(--ax-surface-2); }
+.card .body { padding: 18px 20px 22px; }
+.card .sub { max-width: 76ch; line-height: 1.65; }
+.field { gap: 7px; }
+.field .title { letter-spacing: -0.01em; }
+.field input[type=text], .field input[type=number], .field input[type=password], .field select {
+  min-height: 40px;
+  box-shadow: var(--ax-shadow-1);
+}
+.check {
+  padding: 13px 15px;
+  background: var(--ax-surface);
+  box-shadow: var(--ax-shadow-1);
+  transition: border-color var(--ax-dur) var(--ax-ease), background var(--ax-dur) var(--ax-ease), transform var(--ax-dur) var(--ax-ease);
+}
+.check:hover { background: var(--ax-surface-2); transform: translateY(-1px); }
+.check input[type=checkbox] { margin-top: 2px; }
+.seg { padding: 4px; gap: 4px; }
+.seg button { min-height: 34px; padding-inline: 13px; }
+.seg button.on { box-shadow: var(--ax-shadow-1), inset 0 0 0 1px var(--ax-accent-ring); }
+.banner { border-radius: var(--ax-r-md); }
+.actionbar {
+  background: var(--ax-surface);
+  background: color-mix(in srgb, var(--ax-surface) 92%, transparent);
+  backdrop-filter: blur(14px);
+}
+@keyframes ax-options-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (max-width: 900px) {
+  .wrap { padding-top: 18px; }
+  .sidenav { display: none; }
+}
+@media (max-width: 600px) {
+  .topbar { gap: 10px; padding-inline: 14px; }
+  .brand-text b { font-size: var(--ax-fs-md); }
+  .topbar-actions { margin-left: auto; }
+  .topbar-actions .ax-btn { padding-inline: 10px; }
+  .wrap { padding-inline: 12px; }
+  details.card > summary { padding: 12px 14px; gap: 9px; }
+  details.card > summary .card-hint { display: none; }
+  .card .body { padding: 15px 14px 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  details.card { animation: none; transition: none; }
+  .sidenav a, .check { transition: none; }
+}
+
+/* Consistent outline treatment for the refreshed inline icon set and logo. */
+.ax-ui svg:not([aria-hidden="true"]) {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.brand-mark {
+  width: 40px; height: 40px;
+  border: 0; border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.brand-mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.ax-ach-ico {
+  display: grid; place-items: center;
+  width: 34px; height: 34px; flex: 0 0 auto;
+  border: 1px solid var(--ax-border);
+  border-radius: var(--ax-r-sm);
+  background: var(--ax-surface-2);
+  color: var(--ax-text-muted);
+}
+.ax-ach-ico.is-unlocked {
+  border-color: var(--ax-accent-ring);
+  background: var(--ax-accent-soft);
+  color: var(--ax-accent-strong);
+}
+.ax-ach-ico .ax-ico { width: 18px; height: 18px; }
+
+/* The style selector should change the whole settings surface, not just its
+   corner radius. Keep Linear as the calm default; make Warp and Glass clearly
+   recognizable while preserving the selected light/dark theme and palette. */
+html[data-ax-style="warp"] body {
+  background-color: var(--ax-bg);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--ax-accent) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--ax-accent) 7%, transparent) 1px, transparent 1px);
+  background-size: 28px 28px;
+  background-attachment: fixed;
+}
+html[data-ax-style="warp"] .topbar {
+  background: var(--ax-surface);
+  border-bottom: 2px solid var(--ax-accent);
+}
+html[data-ax-style="warp"] .sidenav {
+  border: 1px solid var(--ax-accent-ring);
+  border-left: 3px solid var(--ax-accent);
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px var(--ax-accent-soft), var(--ax-shadow-2);
+}
+html[data-ax-style="warp"] .sidenav a,
+html[data-ax-style="warp"] .sidenav-title,
+html[data-ax-style="warp"] details.card > summary,
+html[data-ax-style="warp"] .field .title {
+  font-family: var(--ax-font-mono);
+}
+html[data-ax-style="warp"] .sidenav a.on {
+  border-radius: 4px;
+  background: var(--ax-accent-soft);
+  box-shadow: inset 3px 0 0 var(--ax-accent), 0 0 18px -8px var(--ax-accent);
+}
+html[data-ax-style="warp"] details.card {
+  border: 1px solid var(--ax-accent-ring);
+  border-left: 3px solid var(--ax-accent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ax-surface) 94%, var(--ax-accent));
+  box-shadow: inset 0 1px 0 var(--ax-accent-soft), var(--ax-shadow-2);
+}
+html[data-ax-style="warp"] details.card > summary {
+  letter-spacing: .025em;
+}
+html[data-ax-style="warp"] details.card > summary .card-ico {
+  border-radius: 5px;
+  box-shadow: 0 0 16px -5px var(--ax-accent);
+}
+html[data-ax-style="warp"] .field input,
+html[data-ax-style="warp"] .field select,
+html[data-ax-style="warp"] .seg,
+html[data-ax-style="warp"] .ax-btn {
+  border-radius: 5px;
+}
+html[data-ax-style="warp"] .actionbar {
+  border-top: 2px solid var(--ax-accent);
+  border-radius: 7px 7px 0 0;
+}
+
+html[data-ax-style="glass"] body {
+  background-image:
+    radial-gradient(680px circle at 7% 2%, var(--ax-accent-soft), transparent 50%),
+    radial-gradient(560px circle at 95% 30%, color-mix(in srgb, var(--ax-info) 12%, transparent), transparent 58%);
+  background-attachment: fixed;
+}
+html[data-ax-style="glass"] .topbar,
+html[data-ax-style="glass"] .sidenav,
+html[data-ax-style="glass"] #status,
+html[data-ax-style="glass"] details.card,
+html[data-ax-style="glass"] .actionbar,
+html[data-ax-style="glass"] .check,
+html[data-ax-style="glass"] .preset-card,
+html[data-ax-style="glass"] .seg {
+  background: color-mix(in srgb, var(--ax-surface) 72%, transparent);
+  border-color: color-mix(in srgb, var(--ax-border-strong) 72%, transparent);
+  backdrop-filter: blur(18px) saturate(155%);
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
+}
+html[data-ax-style="glass"] .topbar {
+  background: color-mix(in srgb, var(--ax-surface) 76%, transparent);
+  box-shadow: 0 8px 30px color-mix(in srgb, var(--ax-accent) 9%, transparent);
+}
+html[data-ax-style="glass"] .sidenav {
+  border-radius: 20px;
+  box-shadow: var(--ax-shadow-2), inset 0 1px 0 color-mix(in srgb, white 10%, transparent);
+}
+html[data-ax-style="glass"] details.card {
+  border-radius: 20px;
+  box-shadow: var(--ax-shadow-2), 0 0 28px -16px var(--ax-accent);
+}
+html[data-ax-style="glass"] details.card > summary .card-ico {
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ax-surface) 50%, var(--ax-accent-soft));
+  box-shadow: 0 4px 14px -8px var(--ax-accent);
+}
+html[data-ax-style="glass"] .check,
+html[data-ax-style="glass"] .preset-card {
+  border-radius: 16px;
+}
+html[data-ax-style="glass"] .actionbar {
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -8px 32px color-mix(in srgb, var(--ax-accent) 8%, transparent);
+}
+html[data-ax-style="glass"] .search-wrap input,
+html[data-ax-style="glass"] .field input,
+html[data-ax-style="glass"] .field select {
+  background: color-mix(in srgb, var(--ax-surface) 76%, transparent);
+  backdrop-filter: blur(10px);
+}

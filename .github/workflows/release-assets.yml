@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Тег релиза (например v2.12.7)'
+        description: 'Тег релиза (например v2.12.10)'
         required: true
         type: string
 
@@ -39,7 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           V=$(python3 -c "import json;print(json.load(open('extension/manifest.json'))['version'])")
-          # Тег приходит как v2.12.7, версия в манифесте — 2.12.7: сравнение
+          # Тег приходит как v2.12.10, версия в манифесте — 2.12.7: сравнение
           # без префикса, иначе шаг падал бы на каждом релизе.
           [ "v$V" = "${{ inputs.tag }}" ] || { echo "версия v$V не совпадает с тегом ${{ inputs.tag }}"; exit 1; }
 
