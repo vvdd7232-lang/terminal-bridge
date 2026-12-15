@@ -246,8 +246,10 @@
 
       const actions = el('div', 'ax-palette-actions');
       if (!item.custom) {
-        const pin = el('button', 'ax-btn ax-btn-icon', item.pinned ? '★' : '☆');
+        const pin = el('button', 'ax-btn ax-btn-icon');
+        pin.appendChild(AX.icon('pin'));
         pin.dataset.act = 'pin';
+        pin.classList.toggle('is-pinned', item.pinned);
         pin.title = item.pinned ? 'Открепить' : 'Закрепить';
         actions.appendChild(pin);
         const forget = el('button', 'ax-btn ax-btn-icon');
@@ -329,7 +331,7 @@
     const item = items[ix];
     if (!item) return;
     const nowPinned = AX.togglePin(item.cmd, item.runner);
-    AX.toast(nowPinned ? '★ Закреплено: будет первым в палитре' : '☆ Откреплено');
+    AX.toast(nowPinned ? 'Закреплено: будет первым в палитре' : 'Откреплено');
     render();
   }
 

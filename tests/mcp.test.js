@@ -202,7 +202,7 @@ console.log('\n[1] background: MCP-маршруты ходят на сервер
   console.log('\n[7] options: раздел «Экспериментальное» с MCP внутри');
   const optHtml = read('options.html');
   check('options.html подключает модули активности и MCP перед options.js',
-    /<script src="options-activity\.js"><\/script>\s*<script src="options-mcp\.js"><\/script>\s*<script src="options\.js"><\/script>/.test(optHtml));
+    /<script src="options-activity\.js"><\/script>\s*<script src="options-mcp\.js"><\/script>\s*(?:<script src="options-presets\.js"><\/script>\s*)?<script src="options\.js"><\/script>/.test(optHtml));
   check('есть карточка #sec-exp', /id="sec-exp"/.test(optHtml));
   check('карточка называется «Экспериментальное»',
     /<svg><use href="#i-plug"><\/use><\/svg><\/span>\s*Экспериментальное/.test(optHtml));

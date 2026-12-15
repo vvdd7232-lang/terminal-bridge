@@ -9,7 +9,7 @@ const path = require('path');
 const { JSDOM } = require('jsdom');
 
 const EXT_DIR = path.join(__dirname, '..', 'extension');
-const AX_FILES = ['ax-detector.js', 'ax-core.js', 'ax-chat.js', 'ax-state.js', 'ax-view.js', 'ax-panel.js', 'ax-palette.js', 'content.js'];
+const AX_FILES = ['ax-detector.js', 'ax-core.js', 'ax-chat.js', 'ax-state.js', 'ax-view.js', 'ax-icons.js', 'ax-panel.js', 'ax-palette.js', 'content.js'];
 
 let passed = 0;
 let failed = 0;
@@ -180,7 +180,9 @@ async function run() {
   await sleep(30);
   check('закрепление изменило список', w.AX.pinned.length === 2, w.AX.pinned);
   check('закреплённая команда поднялась наверх', /git status/.test(rows()[0].textContent), rows()[0].textContent);
-  check('звёздочка стала заполненной', rows()[0].querySelector('[data-act="pin"]').textContent === '★');
+  check('иконка закрепления перешла в активное состояние',
+    rows()[0].querySelector('[data-act="pin"]').classList.contains('is-pinned') &&
+    !!rows()[0].querySelector('[data-act="pin"] svg path'));
   // Повторное нажатие снимает закрепление.
   w.__realClick(rows()[0].querySelector('[data-act="pin"]'));
   await sleep(30);
@@ -397,6 +399,16 @@ async function run() {
   w6.AX.applyPanelAppearance(darkModal);
   check('applyPanelAppearance обновляет существующий хост',
     darkModal.getAttribute('data-ax-theme') === 'light', darkModal.getAttribute('data-ax-theme'));
+  Object.assign(w6.AX.settings, {
+    uiPalette: 'ocean', uiRadius: 'round', uiBtnStyle: 'outline', uiDensity: 'compact', uiStyle: 'warp',
+  });
+  w6.AX.applyPanelAppearance(darkModal);
+  check('все настройки оформления доезжают до shadow-хоста',
+    ['data-ax-palette=ocean', 'data-ax-radius=round', 'data-ax-btn=outline',
+      'data-ax-density=compact', 'data-ax-style=warp'].every((pair) => {
+      const [name, value] = pair.split('=');
+      return darkModal.getAttribute(name) === value;
+    }));
 
   console.log('\n[14] Настройки новых функций сохраняются и читаются');
   const optHtml = fs.readFileSync(path.join(EXT_DIR, 'options.html'), 'utf8');

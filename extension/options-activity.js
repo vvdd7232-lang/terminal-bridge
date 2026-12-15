@@ -69,7 +69,7 @@ async function exportJournal() {
     document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(url);
     statusMsg(entries.length
-      ? '📋 Журнал выгружен: ' + entries.length + ' записей (terminal-bridge-journal.md)'
+      ? 'Журнал выгружен: ' + entries.length + ' записей (terminal-bridge-journal.md)'
       : 'Журнал пуст — сначала выполни что-нибудь', entries.length ? 'ok' : '');
   } catch (e) {
     statusMsg('Ошибка выгрузки журнала: ' + e, 'err');
@@ -137,7 +137,8 @@ async function renderStats() {
     item.className = 'ax-ach-item' + (a.unlocked ? ' on' : '');
     const ico = document.createElement('span');
     ico.className = 'ax-ach-ico';
-    ico.textContent = a.unlocked ? a.icon : '🔒';
+    ico.appendChild(AXIcons.create(a.unlocked ? a.icon : 'lock'));
+    if (a.unlocked) ico.classList.add('is-unlocked');
     const txt = document.createElement('div');
     txt.className = 'ax-ach-txt';
     const b = document.createElement('b');

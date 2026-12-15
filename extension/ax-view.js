@@ -291,7 +291,7 @@
 
   AX.insertImageIntoChat = async function (view) {
     if (view && view.data_url) lastViewData = view;
-    if (!view || !view.data_url || typeof view.data_url !== 'string' || !view.data_url.startsWith('data:')) { AX.toast('🖼 view: сервер не вернул data_url'); return false; }
+    if (!view || !view.data_url || typeof view.data_url !== 'string' || !view.data_url.startsWith('data:')) { AX.toast('view: сервер не вернул data_url'); return false; }
     const diag = { url: location.href, steps: [] };
     const say = (s) => { diag.steps.push(s); try { console.info('[AX][view]', s); } catch (e) { /* ignore */ } };
     const found = AX.findChatInputDetailed();
@@ -375,12 +375,12 @@
     // композере. Шаг идёт для любого типа поля (textarea тоже), поэтому
     // расположен до paste/execCommand и к буферу обмена.
     const dr = await tryDropImage(input, file, scope);
-    say('drop: ok=' + dr.ok + (dr.why ? ' (' + dr.why + ')' : ''));
+    say('drop: ok=' + dr.ok + (dr.why ? '(' + dr.why + ')' : ''));
     if (dr.ok) { AX.toast('view: картинка вставлена в чат', 3500); return true; }
     // Шаг 2: синтетическая вставка (только contenteditable с onPaste)
     if (isCE) {
       const r = await trySyntheticPaste(input, file, scope);
-      say('paste: ok=' + r.ok + (r.why ? ' (' + r.why + ')' : ''));
+      say('paste: ok=' + r.ok + (r.why ? '(' + r.why + ')' : ''));
       if (r.ok) { AX.toast('view: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u0430 \u0432 \u0447\u0430\u0442', 3500); return true; }
     } else {
       say('paste: \u043F\u0440\u043E\u043F\u0443\u0449\u0435\u043D \u2014 \u043F\u043E\u043B\u0435 \u043D\u0435 contenteditable');
@@ -389,7 +389,7 @@
     // Шаг 3: execCommand insertImage (только contenteditable)
     if (isCE) {
       const r = await tryExecInsertImage(input, view.data_url, scope);
-      say('execCommand insertImage: ok=' + r.ok + (r.why ? ' (' + r.why + ')' : ''));
+      say('execCommand insertImage: ok=' + r.ok + (r.why ? '(' + r.why + ')' : ''));
       if (r.ok) { AX.toast('view: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u0430 \u0432 \u0447\u0430\u0442', 3500); return true; }
     }
 
@@ -403,7 +403,7 @@
 
     // Шаг 4: буфер обмена + подсказка Ctrl+V
     const cp = await copyImageToClipboard(blob);
-    say('clipboard: ok=' + cp.ok + (cp.why ? ' (' + cp.why + ')' : ''));
+    say('clipboard: ok=' + cp.ok + (cp.why ? '(' + cp.why + ')' : ''));
     if (cp.ok) AX.toast('\u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0432 \u0431\u0443\u0444\u0435\u0440\u0435 \u043E\u0431\u043C\u0435\u043D\u0430 \u2014 \u043D\u0430\u0436\u043C\u0438 Ctrl+V \u0432 \u043F\u043E\u043B\u0435 \u0432\u0432\u043E\u0434\u0430', 4500);
     else AX.toast('view: \u0430\u0432\u0442\u043E-\u0432\u0441\u0442\u0430\u0432\u043A\u0430 \u043D\u0435 \u0441\u0440\u0430\u0431\u043E\u0442\u0430\u043B\u0430 \u2014 \u043E\u0442\u043A\u0440\u043E\u0439 \u043F\u0440\u0435\u0432\u044C\u044E \u0438 \u0432\u0441\u0442\u0430\u0432\u044C \u0432\u0440\u0443\u0447\u043D\u0443\u044E (F12: [AX][view])', 5000);
     return false;
@@ -454,7 +454,10 @@
     if (!box || box.querySelector('.ax-btn-view-retry')) return;
     const btn = document.createElement('button');
     btn.className = 'ax-btn ax-btn-view-retry';
-    btn.textContent = '🖼 Вставить в чат';
+    btn.appendChild(window.AXIcons.create('image'));
+    const label = document.createElement('span');
+    label.textContent = 'Вставить в чат';
+    btn.appendChild(label);
     btn.title = 'Повторить вставку картинки в поле ввода чата';
     btn.onclick = (e) => {
       e.preventDefault();

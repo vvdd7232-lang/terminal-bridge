@@ -470,7 +470,7 @@ function axCreateMenu() {
       try {
         b.contextMenus.create({
           id: 'ax-run-selection',
-          title: '⚡ Выполнить выделенное локально',
+          title: ' Выполнить выделенное локально',
           contexts: ['selection']
         }, () => {
           if (b.runtime && b.runtime.lastError) { /* ignore */ }

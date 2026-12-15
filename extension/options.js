@@ -73,7 +73,7 @@ function statusMsg(text, kind) {
   // затираться служебными статусами — иначе пользователь не увидит проблему.
   // Снимается явным действием пользователя: save/testConnection/reset/export.
   if (el.dataset && el.dataset.sticky === '1') return;
-  el.className = 'status' + (kind ? ' ' + kind : '');
+  el.className = 'status' + (kind ? '' + kind : '');
   el.textContent = text;
 }
 
@@ -97,7 +97,7 @@ async function load() {
   try {
     d = await axStorageGet('sync', Object.keys(DEFAULTS));
   } catch {
-    statusMsg('❌ Не удалось прочитать настройки (расширение обновляется? закрой страницу и открой заново)', 'err');
+    statusMsg('Не удалось прочитать настройки (расширение обновляется? закрой страницу и открой заново)', 'err');
     return;
   }
   $('serverUrl').value = d.serverUrl || DEFAULTS.serverUrl;
@@ -280,7 +280,7 @@ function initUiTuning() {
       await axStorageSet('sync', { uiPalette: 'indigo', uiRadius: 'soft', uiBtnStyle: 'soft', uiDensity: 'normal' });
       applyUiTuningToHtml(readUiTuning());
       await load();
-      statusMsg('🎨 Оформление сброшено к умолчанию', 'ok');
+      statusMsg('Оформление сброшено к умолчанию', 'ok');
       clearDirty();
     });
   }
@@ -513,7 +513,7 @@ document.addEventListener('change', (e) => {
       await axStorageSet('local', { authToken: patch.authToken });
       try { await axStorageRemove('sync', ['authToken']); } catch (e) { /* старые версии */ }
     }
-    statusMsg('✅ Настройки применены из ссылки сервера — проверяю связь…', 'ok');
+    statusMsg('Настройки применены из ссылки сервера — проверяю связь…', 'ok');
     clearDirty();
     await testConnection();
   };
@@ -588,7 +588,7 @@ async function save() {
   try { await axStorageRemove('sync', ['authToken']); } catch (e) { /* старые версии */ }
   updateWarn();
   clearDirty();
-  statusMsg('✅ Настройки сохранены и применены ко всем вкладкам', 'ok');
+  statusMsg('Настройки сохранены и применены ко всем вкладкам', 'ok');
 }
 
 // --- Профили настроек --------------------------------------------------------
@@ -646,6 +646,40 @@ async function renderProfiles() {
   });
 }
 
+async function applySettingsPreset(key) {
+  clearSticky();
+  if (!loaded) { statusMsg('Настройки ещё загружаются — подожди секунду и попробуй снова', 'err'); return; }
+  const preset = window.AX_SETTING_PRESETS && window.AX_SETTING_PRESETS[key];
+  if (!preset) { statusMsg('Неизвестный пресет настроек', 'err'); return; }
+  if (preset.confirmMessage && !confirm(preset.confirmMessage)) return;
+
+  const values = preset.values;
+  const checkboxIds = [
+    'requireConfirm', 'autoExecute', 'autoInsert', 'autoSend', 'autoWeak',
+    'paletteEnabled', 'mcpEnabled', 'browserNotify', 'soundOnComplete',
+    'noisyCollapse', 'collapseAfterRun',
+  ];
+  checkboxIds.forEach((id) => {
+    if (Object.prototype.hasOwnProperty.call(values, id)) $(id).checked = values[id];
+  });
+  ['autoDelay', 'maxAutoRuns', 'maxOutputChars', 'previewLines'].forEach((id) => {
+    if (Object.prototype.hasOwnProperty.call(values, id)) $(id).value = values[id];
+  });
+  ['panelSize', 'uiDensity'].forEach((id) => {
+    if (Object.prototype.hasOwnProperty.call(values, id)) setSeg(id, values[id]);
+  });
+
+  // Reflect the preset immediately in the page, then persist it through the
+  // same settings path as the regular Save button.
+  const settings = collectSettings();
+  applyTheme(settings.uiTheme);
+  applyUiTuningToHtml(settings);
+  updateWarn();
+  updateMcpBox();
+  await save();
+  statusMsg('Пресет «' + preset.title + '» применён и сохранён', 'ok');
+}
+
 async function saveProfile() {
   clearSticky();
   const nameEl = $('profileName');
@@ -701,7 +735,7 @@ async function resetAll() {
   await axStorageSet('sync', clean);
   await axStorageSet('local', { authToken: '' });
   await load();
-  statusMsg('↩️ Настройки сброшены к умолчанию', '');
+  statusMsg('Настройки сброшены к умолчанию', '');
 }
 
 async function testConnection(userInitiated) {
@@ -714,13 +748,13 @@ async function testConnection(userInitiated) {
       if (resp.discoveredUrl && $('serverUrl').value !== resp.discoveredUrl) {
         $('serverUrl').value = resp.discoveredUrl;
       }
-      statusMsg('✅ Сервер на связи: ' + JSON.stringify(resp.info), 'ok');
+      statusMsg('Сервер на связи: ' + JSON.stringify(resp.info), 'ok');
       updateWhitelistInfo(resp.info);
     } else {
-      statusMsg('❌ Сервер недоступен (' + ((resp && resp.error) || 'нет ответа') + '). Запустите: python server.py', 'err');
+      statusMsg('Сервер недоступен (' + ((resp && resp.error) || 'нет ответа') + '). Запустите: python server.py', 'err');
     }
   } catch (e) {
-    statusMsg('❌ Ошибка: ' + e, 'err');
+    statusMsg('Ошибка: ' + e, 'err');
   }
 }
 
@@ -748,7 +782,7 @@ async function copyPrompt() {
       ok = document.execCommand('copy');
       ta.remove();
     }
-    if (ok) statusMsg('📋 Промпт для ИИ скопирован — вставь его первым сообщением в чат', 'ok');
+    if (ok) statusMsg('Промпт для ИИ скопирован — вставь его первым сообщением в чат', 'ok');
     else statusMsg('Не удалось скопировать. Промпт лежит в файле SYSTEM_PROMPT.md', 'err');
   } catch {
     statusMsg('Не удалось скопировать. Промпт лежит в файле SYSTEM_PROMPT.md', 'err');
@@ -763,6 +797,9 @@ $('exportJournal').onclick = exportJournal;
 $('exportPdf').onclick = exportJournalPdf;
 $('resetStats').onclick = resetStats;
 $('saveProfile').onclick = saveProfile;
+document.querySelectorAll('[data-setting-preset]').forEach((button) => {
+  button.addEventListener('click', () => applySettingsPreset(button.dataset.settingPreset));
+});
 $('clearJournal').onclick = clearJournal;
 $('copyPrompt').onclick = copyPrompt;
 $('clearHistory').onclick = async () => {
@@ -773,7 +810,7 @@ $('clearHistory').onclick = async () => {
       await new Promise((res) => chrome.storage.local.remove(['axExecutedHistory'], res));
     }
     $('histCount').textContent = '0';
-    statusMsg('🗑 История выполненных очищена — повторы снова будут выполняться автоматически', 'ok');
+    statusMsg('История выполненных очищена — повторы снова будут выполняться автоматически', 'ok');
   } catch {
     statusMsg('Не удалось очистить историю', 'err');
   }

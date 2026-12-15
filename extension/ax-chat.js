@@ -395,7 +395,7 @@
     if (!AX.settings.autoInsert) return;
     try {
       const result = AX.insertIntoChat(text, null);
-      if (!result) AX.toast('⚠️ Поле чата не найдено — текст в буфере обмена');
+      if (!result) AX.toast('Поле чата не найдено — текст в буфере обмена');
     } catch (e) { /* ignore */ }
   };
 
@@ -450,7 +450,7 @@
    * Раньше здесь было две ошибки:
    *  1) клик по Send считался успехом без проверки — если сайт съел событие
    *     (или кнопка была декоративной), сообщение не уходило, а пользователь
-   *     видел «🤖 Результат отправлен ИИ»;
+   *     видел «Результат отправлен ИИ»;
    *  2) не было защиты от повторного вызова — два вызова подряд давали два
    *     клика, то есть два сообщения в чате.
    *
@@ -468,7 +468,7 @@
 
     // Уже отправляем это же поле: второй клик дал бы второе сообщение.
     if (SEND_INFLIGHT.get(input)) {
-      AX.toast('⏳ Отправка уже идёт — второй раз не жму');
+      AX.toast('Отправка уже идёт — второй раз не жму');
       done();
       return;
     }
@@ -492,9 +492,9 @@
     let pressedEnter = false;
     const finish = (ok) => {
       if (SEND_INFLIGHT.get(input)) SEND_INFLIGHT.delete(input);
-      if (ok) AX.toast('🤖 Результат отправлен ИИ');
-      else if (pressedEnter) AX.toast('⚠️ Send не сработал, Enter отправлен — проверь чат');
-      else AX.toast('⚠️ Не удалось отправить — нажми Send/Enter сам');
+      if (ok) AX.toast('Результат отправлен ИИ');
+      else if (pressedEnter) AX.toast('Send не сработал, Enter отправлен — проверь чат');
+      else AX.toast('Не удалось отправить — нажми Send/Enter сам');
       done();
     };
 
