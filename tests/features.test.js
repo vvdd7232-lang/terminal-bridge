@@ -9,7 +9,7 @@ const path = require('path');
 const { JSDOM } = require('jsdom');
 
 const EXT_DIR = path.join(__dirname, '..', 'extension');
-const AX_FILES = ['ax-detector.js', 'ax-core.js', 'ax-view.js', 'ax-panel.js', 'ax-palette.js', 'content.js'];
+const AX_FILES = ['ax-detector.js', 'ax-core.js', 'ax-chat.js', 'ax-state.js', 'ax-view.js', 'ax-panel.js', 'ax-palette.js', 'content.js'];
 
 let passed = 0;
 let failed = 0;
@@ -304,11 +304,11 @@ async function run() {
   check('paletteItems: без дублей', new Set(items.map((i) => i.cmd)).size === items.length);
 
   console.log('\n[10] Журнал: markdown-экспорт');
-  const optionsJs = fs.readFileSync(path.join(EXT_DIR, 'options.js'), 'utf8');
-  check('в options.js есть генератор markdown', /function journalLines/.test(optionsJs));
-  check('экспорт пишет имя файла .md', /terminal-bridge-journal\.md/.test(optionsJs));
-  check('в шапке журнала предупреждение о секретах', /секреты \(токен доступа\) в командах не сохраняются/.test(optionsJs));
-  check('markdown-таблица формируется', /\|---\|---/.test(optionsJs.replace(/\|/g, '|')) && /\| # \| Когда \|/.test(optionsJs));
+  const optionsActivityJs = fs.readFileSync(path.join(EXT_DIR, 'options-activity.js'), 'utf8');
+  check('в options-activity.js есть генератор markdown', /function journalLines/.test(optionsActivityJs));
+  check('экспорт пишет имя файла .md', /terminal-bridge-journal\.md/.test(optionsActivityJs));
+  check('в шапке журнала предупреждение о секретах', /секреты \(токен доступа\) в командах не сохраняются/.test(optionsActivityJs));
+  check('markdown-таблица формируется', /\|---\|---/.test(optionsActivityJs.replace(/\|/g, '|')) && /\| # \| Когда \|/.test(optionsActivityJs));
   check('в options.html есть кнопки журнала', /id="exportJournal"/.test(fs.readFileSync(path.join(EXT_DIR, 'options.html'), 'utf8')) &&
     /id="clearJournal"/.test(fs.readFileSync(path.join(EXT_DIR, 'options.html'), 'utf8')));
 
@@ -401,6 +401,7 @@ async function run() {
   console.log('\n[14] Настройки новых функций сохраняются и читаются');
   const optHtml = fs.readFileSync(path.join(EXT_DIR, 'options.html'), 'utf8');
   const optJs = fs.readFileSync(path.join(EXT_DIR, 'options.js'), 'utf8');
+  const optActivityJs = fs.readFileSync(path.join(EXT_DIR, 'options-activity.js'), 'utf8');
   const bgJs = fs.readFileSync(path.join(EXT_DIR, 'background.js'), 'utf8');
   check('в разметке есть paletteEnabled', /id="paletteEnabled"/.test(optHtml));
   check('в разметке есть noisyCollapse', /id="noisyCollapse"/.test(optHtml));
@@ -455,14 +456,14 @@ async function run() {
   check('карточка статистики есть в options', /id="sec-stats"/.test(optHtml) && /id="achGrid"/.test(optHtml));
   check('раздел статистики есть в навигации', /data-nav="sec-stats"/.test(optHtml));
   check('виджет достижений рендерится из общего списка',
-    /function renderStats/.test(optJs) && /AXDetector\.achievementState/.test(optJs));
+    /function renderStats/.test(optActivityJs) && /AXDetector\.achievementState/.test(optActivityJs));
   check('сброс статистики подключён',
     /id="resetStats"/.test(optHtml) && /\$\('resetStats'\)\.onclick/.test(optJs));
   check('экспорт PDF: кнопка, обработчик и печать через iframe',
-    /id="exportPdf"/.test(optHtml) && /function exportJournalPdf/.test(optJs) &&
-    /\$\('exportPdf'\)\.onclick/.test(optJs) && /win\.print\(\)/.test(optJs));
+    /id="exportPdf"/.test(optHtml) && /function exportJournalPdf/.test(optActivityJs) &&
+    /\$\('exportPdf'\)\.onclick/.test(optJs) && /win\.print\(\)/.test(optActivityJs));
   check('PDF-экспорт маскирует секреты',
-    /function journalHtml/.test(optJs) && /redactSecrets/.test(optJs));
+    /function journalHtml/.test(optActivityJs) && /redactSecrets/.test(optActivityJs));
 
   console.log('\n[16] Loop Guard: обнаружение циклов и осцилляций (периоды 1, 2, 3)');
   const lgNorm = w7.AX.normalizeForLoopCheck('npm test # attempt 2');

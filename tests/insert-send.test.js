@@ -21,7 +21,7 @@ const path = require('path');
 const { JSDOM } = require('jsdom');
 
 const EXT_DIR = path.join(__dirname, '..', 'extension');
-const AX_FILES = ['ax-detector.js', 'ax-core.js', 'ax-view.js', 'ax-panel.js', 'content.js'];
+const AX_FILES = ['ax-detector.js', 'ax-core.js', 'ax-chat.js', 'ax-state.js', 'ax-view.js', 'ax-panel.js', 'content.js'];
 const AX_SOURCES = AX_FILES.map((f) => ({ name: f, code: fs.readFileSync(path.join(EXT_DIR, f), 'utf8') }));
 
 let passed = 0;
@@ -143,6 +143,20 @@ console.log('\n[2] То же для textarea (регрессия не слома
   env.AX.insertIntoChat('\n```text\n[LOCAL EXEC RESULT] seq=2 status=done runner=shell exit=0\n$ ls\n--- stdout ---\nx\n```\n');
   check('маркер убран из textarea', !/status=running/.test(ta.value), ta.value);
   check('результат в textarea', /LOCAL EXEC RESULT/.test(ta.value), ta.value);
+}
+
+console.log('\n[2b] результат MCP проходит через форматирование и автовставку');
+{
+  const env = makeDom(COMPOSER_HTML);
+  settings(env, { autoInsert: true, autoSend: false });
+  const mcpRun = env.AX.mcpResultToRun({
+    server: 'fake', tool: 'read', result: { content: [{ type: 'text', text: 'MCP-ответ: готово' }] },
+  });
+  const formatted = env.AX.formatRunResult('execute-mcp', 'mcp', mcpRun, 42, 'short');
+  const input = env.AX.insertIntoChat('\n```text\n' + formatted + '\n```\n');
+  const composer = env.window.document.getElementById('ed');
+  check('MCP оформлен как runner=mcp', /runner=mcp/.test(formatted), formatted);
+  check('MCP-ответ попал в поле чата', !!input && /MCP-ответ: готово/.test(composer.textContent), composer.textContent);
 }
 
 console.log('\n[3] stripExecMarkers работает и без предварительной вставки результата');

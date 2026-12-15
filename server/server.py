@@ -1273,9 +1273,20 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(content, list):
                 for part in content:
                     if isinstance(part, dict) and isinstance(part.get('text'), str):
-                        if len(part['text']) > limit:
-                            part['text'] = part['text'][:limit] + (
-                                '\n… обрезано сервером (лимит %d байт)' % limit)
+                        text = part['text']
+                        encoded = text.encode('utf-8')
+                        if len(encoded) > limit:
+                            marker = '\n… обрезано сервером (лимит %d байт)' % limit
+                            marker_bytes = marker.encode('utf-8')
+                            # Ограничение задано в БАЙТАХ, не в символах.
+                            # Резервируем место под пометку, а decode(ignore)
+                            # не оставляет оборванную UTF-8 последовательность.
+                            if len(marker_bytes) < limit:
+                                prefix = encoded[:limit - len(marker_bytes)].decode('utf-8', 'ignore')
+                                clipped = prefix + marker
+                            else:
+                                clipped = encoded[:limit].decode('utf-8', 'ignore')
+                            part['text'] = clipped
                             truncated = True
                             break
         return self._json({'ok': True, 'server': server, 'tool': tool,

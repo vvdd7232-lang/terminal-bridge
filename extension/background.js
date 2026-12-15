@@ -510,7 +510,7 @@ bMenus.onClicked.addListener((info, tab) => {
 
 // Если content-script ещё не внедрён (вкладка открыта до установки) — внедряем и повторяем
 // Порядок файлов важен: детектор -> ядро -> view -> panel -> палитра -> main.
-const AX_CONTENT_FILES = ['ax-detector.js', 'ax-core.js', 'ax-view.js', 'ax-panel.js', 'ax-palette.js', 'content.js'];
+const AX_CONTENT_FILES = ['ax-detector.js', 'ax-core.js', 'ax-chat.js', 'ax-state.js', 'ax-view.js', 'ax-panel.js', 'ax-palette.js', 'content.js'];
 function axInjectAndRetry(tabId, payload) {
   try {
     const b = typeof browser !== 'undefined' ? browser : chrome;

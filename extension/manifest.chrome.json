@@ -49,6 +49,8 @@
       "js": [
         "ax-detector.js",
         "ax-core.js",
+        "ax-chat.js",
+        "ax-state.js",
         "ax-view.js",
         "ax-panel.js",
         "ax-palette.js",

@@ -71,7 +71,10 @@ def main():
                     'isError': False,
                 }})
         elif rid is not None:
-            send({'jsonrpc': '2.0', 'id': rid, 'result': {}})
+            if MODE == 'bad-rpc':
+                send({'jsonrpc': '1.0', 'id': rid, 'result': {}})
+            else:
+                send({'jsonrpc': '2.0', 'id': rid, 'result': {}})
 
 
 if __name__ == '__main__':

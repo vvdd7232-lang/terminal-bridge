@@ -486,6 +486,16 @@ class TestMcpSecurity(unittest.TestCase):
         self.assertLess(len(text), 300)
         self.assertIn('обрезано', text)
 
+    def test_mcp_clip_limit_counts_utf8_bytes(self):
+        self._start(max_output=100)
+        status, data = self._post('/mcp/call',
+                                 {'server': 'fake', 'tool': 'create_cube',
+                                  'arguments': {'big': 'я' * 5000}})
+        self.assertEqual(status, 200)
+        text = data['result']['content'][0]['text']
+        self.assertLessEqual(len(text.encode('utf-8')), 100)
+        self.assertTrue(data['truncated'])
+
     def test_clip_limit_follows_max_output_flag(self):
         self.assertEqual(server._mcp_clip_limit(), server.MAX_OUTPUT)
 
