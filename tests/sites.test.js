@@ -111,6 +111,42 @@ function msgsFrom(html, host) {
   check('одинаковые начала: разные mirror_id', msgs.length === 2 && msgs[0].mirror_id !== msgs[1].mirror_id, true);
 }
 
+console.log('\nax-sites: исходящие (наш чат -> поле ввода веб-чата)');
+function docFrom(html, host) {
+  const dom = new JSDOM('<!DOCTYPE html><body>' + html + '</body>', { url: 'https://' + host + '/' });
+  return dom.window.document;
+}
+check('deepseek: adapter carries composer selectors',
+  sites.adapterForHost('chat.deepseek.com').composerSelectors.length > 0, true);
+{
+  const doc = docFrom('<textarea placeholder="给 DeepSeek 发送消息"></textarea>', 'chat.deepseek.com');
+  const el = sites.findComposer(doc, 'chat.deepseek.com', null);
+  checkTrue('deepseek: composer = textarea по placeholder', el && el.tagName === 'TEXTAREA');
+  checkTrue('deepseek: вставка текста работает', sites.insertTextIntoComposer(doc, el, 'Привет из приложения'));
+  check('deepseek: значение в поле', el.value, 'Привет из приложения');
+}
+{
+  const doc = docFrom('<div id="prompt-textarea" contenteditable="true" role="textbox"></div>' +
+    '<button data-testid="send-button">↑</button>', 'chatgpt.com');
+  const el = sites.findComposer(doc, 'chatgpt.com', null);
+  checkTrue('chatgpt: composer = #prompt-textarea', el && el.id === 'prompt-textarea');
+  const btn = sites.findSendButton(doc, 'chatgpt.com', null);
+  checkTrue('chatgpt: send = send-button', btn && btn.getAttribute('data-testid') === 'send-button');
+}
+{
+  // generic: последнее по документу видимое поле; свой UI исключается
+  const doc = docFrom('<div class="ax-panel-host"><textarea>своё</textarea></div>' +
+    '<textarea placeholder="Message…"></textarea><textarea></textarea>', 'example.com');
+  const el = sites.findComposer(doc, 'example.com', null);
+  checkTrue('generic: берётся последнее поле, не панель расширения',
+    el && el === doc.querySelectorAll('textarea')[2]);
+}
+{
+  const doc = docFrom('<textarea></textarea>', 'chat.deepseek.com');
+  const el = sites.findComposer(doc, 'chat.deepseek.com', (n) => n.tagName !== 'TEXTAREA');
+  check('visibility filter: скрытое поле не выбирается', el, null);
+}
+
 console.log('\nинтеграция: ax-core спрашивает адаптер');
 const coreJs = fs.readFileSync(path.join(__dirname, '..', 'extension', 'ax-core.js'), 'utf8');
 checkTrue('ax-core isGenerationActive uses AXSites.findStopButton', /AXSites[\s\S]{0,200}findStopButton/.test(coreJs));

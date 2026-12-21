@@ -326,6 +326,61 @@ class TestMirror(EngineBase):
         self.assertIsNone(eng.record_execution({'command': '  '}, {'ok': True}))
 
 
+class TestOutgoing(EngineBase):
+    """Обратное направление: наш чат -> вкладка веб-чата (очередь + claim)."""
+
+    def test_enqueue_claim_complete_flow(self):
+        eng = self.make_engine()
+        msg = eng.enqueue_outgoing('Привет, DeepSeek!', 'deepseek')
+        self.assertEqual(msg['status'], 'queued')
+        taken = eng.pending_outgoing('chat.deepseek.com')
+        self.assertEqual(len(taken), 1)
+        self.assertEqual(taken[0]['id'], msg['id'])
+        self.assertEqual(taken[0]['text'], 'Привет, DeepSeek!')
+        # claim атомарен: второй забор пуст, пока не сделан done
+        self.assertEqual(eng.pending_outgoing('chat.deepseek.com'), [])
+        done = eng.complete_outgoing(msg['id'], True)
+        self.assertEqual(done['status'], 'sent')
+        # повторный done идемпотентен
+        again = eng.complete_outgoing(msg['id'], False)
+        self.assertEqual(again['status'], 'sent')
+        kinds = [e['kind'] for e in self.store.list_events(20)]
+        self.assertIn('outgoing_message', kinds)
+        self.assertIn('outgoing_status', kinds)
+
+    def test_outgoing_site_filter(self):
+        eng = self.make_engine()
+        eng.enqueue_outgoing('для deepseek', 'deepseek')
+        eng.enqueue_outgoing('для chatgpt', 'chatgpt')
+        taken = eng.pending_outgoing('chatgpt.com')
+        self.assertEqual(len(taken), 1)
+        self.assertEqual(taken[0]['text'], 'для chatgpt')
+        taken = eng.pending_outgoing('chat.deepseek.com')
+        self.assertEqual(len(taken), 1)
+        self.assertEqual(taken[0]['text'], 'для deepseek')
+
+    def test_outgoing_claim_reclaimed_after_timeout(self):
+        eng = self.make_engine()
+        eng.enqueue_outgoing('не потеряй меня', 'deepseek')
+        self.assertEqual(len(eng.pending_outgoing('deepseek')), 1)
+        # расширение умерло после claim: через 60+ с сообщение снова в очереди
+        eng._outgoing[0]['claimed_at'] = eng._clock() - 121
+        taken = eng.pending_outgoing('deepseek')
+        self.assertEqual(len(taken), 1)
+        self.assertEqual(taken[0]['text'], 'не потеряй меня')
+
+    def test_outgoing_validation_and_failed(self):
+        eng = self.make_engine()
+        with self.assertRaises(ValueError):
+            eng.enqueue_outgoing('   ', 'deepseek')
+        msg = eng.enqueue_outgoing('текст', 'deepseek')
+        eng.pending_outgoing('deepseek')
+        done = eng.complete_outgoing(msg['id'], False, 'нет вкладки')
+        self.assertEqual(done['status'], 'failed')
+        self.assertEqual(done['error'], 'нет вкладки')
+        self.assertIsNone(eng.complete_outgoing('out-nope', True))
+
+
 class TestEngineMcp(EngineBase):
     def test_mcp_hard_tool_waits_and_calls(self):
         calls = []

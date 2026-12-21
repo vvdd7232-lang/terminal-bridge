@@ -146,6 +146,70 @@
   }
   AX.mirrorScan = mirrorScan;
 
+  // ---------- исходящие: наш чат -> эта вкладка ----------
+  // Пользователь пишет в приложении — сообщение падает в серверную очередь,
+  // эта вкладка (свой сайт) забирает его, вставляет в поле ввода сайта
+  // (ax-sites: findComposer/insertTextIntoComposer) и жмёт отправку.
+  // Вкладку руками трогать не нужно: ответ придёт зеркалом обратно.
+  function sendTextToComposer(text) {
+    const sitesApi = (typeof window !== 'undefined' && window.AXSites) || null;
+    return new Promise((resolve) => {
+      if (!sitesApi || typeof sitesApi.findComposer !== 'function') {
+        return resolve({ ok: false, error: 'AXSites недоступен в этой вкладке' });
+      }
+      const host = location.hostname;
+      const visible = (el) => {
+        try { return !!(el.getClientRects && el.getClientRects().length); }
+        catch (e) { return true; }
+      };
+      let composer = null;
+      try { composer = sitesApi.findComposer(document, host, visible); } catch (e) { /* ignore */ }
+      if (!composer) return resolve({ ok: false, error: 'не найдено поле ввода чата на вкладке' });
+      let inserted = false;
+      try { inserted = sitesApi.insertTextIntoComposer(document, composer, String(text || '')); }
+      catch (e) { inserted = false; }
+      if (!inserted) return resolve({ ok: false, error: 'не удалось вставить текст в поле ввода' });
+      // React нужен такт на обновление состояния перед кликом/Enter
+      setTimeout(() => {
+        try {
+          const btn = sitesApi.findSendButton(document, host, visible);
+          if (btn) { btn.click(); return resolve({ ok: true, via: 'button' }); }
+        } catch (e) { /* fallthrough: Enter */ }
+        try {
+          if (sitesApi.pressEnter(document, composer)) return resolve({ ok: true, via: 'enter' });
+        } catch (e) { /* ignore */ }
+        resolve({ ok: false, error: 'нет кнопки отправки, и Enter не сработал' });
+      }, 350);
+    });
+  }
+  AX.sendTextToComposer = sendTextToComposer;
+
+  let outgoingBusy = false;
+  function outgoingScan() {
+    if (outgoingBusy) return;
+    const sitesApi = (typeof window !== 'undefined' && window.AXSites) || null;
+    if (!sitesApi || typeof sitesApi.findComposer !== 'function') return;
+    outgoingBusy = true;
+    const guard = setTimeout(() => { outgoingBusy = false; }, 25000);
+    AX.safeSend({ type: 'AX_APP_OUTGOING', payload: { site: location.hostname } }, (resp) => {
+      const msgs = (resp && resp.result && resp.result.messages) || [];
+      if (!msgs.length) { clearTimeout(guard); outgoingBusy = false; return; }
+      // Последовательно, по одному: веб-чат не любит пачки сообщений.
+      let chain = Promise.resolve();
+      msgs.forEach((m) => {
+        chain = chain.then(() => sendTextToComposer(m.text)).then((res) => {
+          AX.safeSend({
+            type: 'AX_APP_OUTGOING_DONE',
+            payload: { id: m.id, ok: !!(res && res.ok), error: (res && res.error) || '' },
+          }, () => {});
+          return new Promise((r) => setTimeout(r, 800));
+        }).catch(() => {});
+      });
+      chain.then(() => { clearTimeout(guard); outgoingBusy = false; });
+    });
+  }
+  AX.outgoingScan = outgoingScan;
+
   // ---------- диагностика ----------
   function debugBlocks(verbose) {
     const pres = [...document.querySelectorAll('pre')];
@@ -308,10 +372,16 @@ dot.textContent = 'exec: …';
           (changes.maxAutoRuns && (changes.maxAutoRuns.newValue || 0) !== (changes.maxAutoRuns.oldValue || 0))) applyPendingAuto();
     });
 
-    // контекстное меню: "Выполнить выделенное локально"
+    // контекстное меню: "Выполнить выделенное локально" + ручная отправка
+    // текста из приложения во вкладку (AX_SEND_TEXT — запасной путь к поллингу)
     try {
-      (typeof browser !== 'undefined' ? browser : chrome).runtime.onMessage.addListener((msg) => {
+      (typeof browser !== 'undefined' ? browser : chrome).runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         if (msg && msg.type === 'AX_RUN_SELECTION') AX.runArbitrary(msg.text, AX.settings.defaultRunner || 'shell');
+        if (msg && msg.type === 'AX_SEND_TEXT') {
+          sendTextToComposer(msg.text).then((res) => { try { sendResponse(res); } catch (e) { /* ignore */ } });
+          return true; // async response
+        }
+        return undefined;
       });
     } catch (e) { /* ignore */ }
 
@@ -322,6 +392,7 @@ dot.textContent = 'exec: …';
     AX.serverTimer = setInterval(checkServer, 30000);
     AX.scanTimer = setInterval(() => { try { scan(document); } catch (e) { /* ignore */ } }, 5000);
     AX.mirrorTimer = setInterval(() => { try { mirrorScan(); } catch (e) { /* ignore */ } }, 2000);
+    AX.outgoingTimer = setInterval(() => { try { outgoingScan(); } catch (e) { /* ignore */ } }, 3000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) checkServer(); });
     setTimeout(() => scan(document), 1500);
     setTimeout(() => scan(document), 4000);

@@ -1082,6 +1082,31 @@ class TestAppEndpoints(unittest.TestCase):
         self.assertTrue(execs, 'execution_result должен появиться в истории')
         self.assertEqual(execs[-1]['site'], 'chat.deepseek.com')
 
+    def test_app_send_outgoing_flow(self):
+        # без токена — нельзя ни положить в очередь, ни забрать из неё
+        status, _ = self._req('POST', '/app/send', {'text': 'привет', 'site': 'deepseek'}, token=None)
+        self.assertEqual(status, 401)
+        status, _ = self._req('GET', '/app/outgoing?site=chat.deepseek.com', token=None)
+        self.assertEqual(status, 401)
+        status, data = self._req('POST', '/app/send', {'text': 'привет из приложения', 'site': 'deepseek'})
+        self.assertEqual(status, 202)
+        out_id = data['result']['id']
+        # вкладка DeepSeek забирает только своё, и только один раз (claim)
+        status, data = self._req('GET', '/app/outgoing?site=chat.deepseek.com')
+        self.assertEqual(status, 200)
+        self.assertEqual(len(data['messages']), 1)
+        self.assertEqual(data['messages'][0]['id'], out_id)
+        status, data = self._req('GET', '/app/outgoing?site=chat.deepseek.com')
+        self.assertEqual(data['messages'], [])
+        # вкладка отчиталась об отправке
+        status, data = self._req('POST', '/app/outgoing-done', {'id': out_id, 'ok': True})
+        self.assertEqual(status, 200)
+        self.assertEqual(data['result']['status'], 'sent')
+        status, hist = self._req('GET', '/app/history?limit=30')
+        kinds = [e.get('kind') for e in hist['events']]
+        self.assertIn('outgoing_message', kinds)
+        self.assertIn('outgoing_status', kinds)
+
     def test_app_events_sse_first_frame(self):
         import http.client
         conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)

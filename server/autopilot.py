@@ -106,6 +106,8 @@ class AutopilotEngine:
                           'skipped': 0, 'blocked': 0, 'error': 0}
         self._subscribers = []
         self._mirrors = {}       # mirror_id -> хэш последнего текста (дедуп стрима)
+        self._outgoing = []      # исходящие в веб-чат: {id,text,site,status,error,ts,claimed_at}
+        self._out_seq = 0
         self._worker = None
         if start_worker:
             self._worker = threading.Thread(target=self._worker_loop,
@@ -428,6 +430,99 @@ class AutopilotEngine:
         }
         return self._emit('execution_result', None, message=msg, extra=extra,
                           code=code_redacted, site=site)
+
+    # ---------------------------------------------- исходящие в веб-чат
+    # Обратное направление зеркала: пользователь пишет в НАШЕМ чате, сообщение
+    # кладётся в очередь, content-script вкладки веб-чата забирает его
+    # (claim в pending_outgoing), вставляет в поле ввода сайта и жмёт
+    # отправку — вкладку руками трогать не нужно. Ответ веб-чата приходит
+    # обратно обычным mirror_message.
+    @staticmethod
+    def _site_matches(msg_site, want):
+        a = str(msg_site or '').strip().lower()
+        b = str(want or '').strip().lower()
+        if not a or not b:
+            return True
+        if a == b:
+            return True
+        # 'deepseek' нужно матчить с 'chat.deepseek.com' и наоборот
+        return a in b or b in a
+
+    def enqueue_outgoing(self, text, site='deepseek'):
+        raw = str(text or '')
+        if not raw.strip():
+            raise ValueError('empty outgoing text')
+        site = str(site or 'deepseek').strip() or 'deepseek'
+        text_redacted = policy.redact_secrets(raw)[:4000]
+        with self._lock:
+            self._out_seq += 1
+            msg = {'id': 'out-%d-%d' % (self._out_seq, int(self._clock())),
+                   'text': text_redacted, 'site': site, 'status': 'queued',
+                   'error': '', 'ts': self._clock(), 'claimed_at': 0}
+            self._outgoing.append(msg)
+            public = {k: msg[k] for k in ('id', 'text', 'site', 'status', 'error', 'ts')}
+        self._emit('outgoing_message', None, message='', code=text_redacted,
+                   site=site, extra={'out_id': msg['id'], 'text': text_redacted,
+                                     'site': site, 'status': 'queued'})
+        return public
+
+    def pending_outgoing(self, site=None, limit=5):
+        """Сообщения, ждущие отправки во вкладку веб-чата (фильтр по сайту).
+
+        Забранные помечаются claimed (атомарно под локом — две вкладки одного
+        сайта не отправят одно сообщение дважды); claimed старше 60 с
+        возвращается в queued, если расширение умерло между claim и done."""
+        now = self._clock()
+        taken = []
+        with self._lock:
+            for m in self._outgoing:
+                if m['status'] == 'claimed' and now - m.get('claimed_at', 0) > 60:
+                    m['status'] = 'queued'
+                if m['status'] != 'queued':
+                    continue
+                if not self._site_matches(m['site'], site):
+                    continue
+                m['status'] = 'claimed'
+                m['claimed_at'] = now
+                taken.append({'id': m['id'], 'text': m['text'], 'site': m['site']})
+                if len(taken) >= max(1, int(limit)):
+                    break
+            # кап истории очереди: старые финальные записи не копим бесконечно
+            finals = [m for m in self._outgoing if m['status'] in ('sent', 'failed')]
+            if len(finals) > 200:
+                drop = {id(m) for m in finals[:len(finals) - 200]}
+                self._outgoing = [m for m in self._outgoing if id(m) not in drop]
+        for m in taken:
+            self._emit('outgoing_status', None,
+                       message='отправляется во вкладку %s…' % m['site'],
+                       site=m['site'],
+                       extra={'out_id': m['id'], 'status': 'claimed',
+                              'site': m['site'], 'error': ''})
+        return taken
+
+    def complete_outgoing(self, out_id, ok, error=''):
+        out_id = str(out_id or '').strip()
+        if not out_id:
+            return None
+        found = None
+        with self._lock:
+            for m in self._outgoing:
+                if m['id'] == out_id:
+                    found = m
+                    break
+            if found is None:
+                return None
+            if found['status'] in ('sent', 'failed'):
+                return {k: found[k] for k in ('id', 'text', 'site', 'status', 'error', 'ts')}
+            found['status'] = 'sent' if ok else 'failed'
+            found['error'] = str(error or '')[:300]
+            public = {k: found[k] for k in ('id', 'text', 'site', 'status', 'error', 'ts')}
+        msg = ('отправлено во вкладку %s' % public['site']) if ok else \
+            ('не отправлено во вкладку %s: %s' % (public['site'], public['error'] or 'ошибка'))
+        self._emit('outgoing_status', None, message=msg, site=public['site'],
+                   extra={'out_id': public['id'], 'status': public['status'],
+                          'site': public['site'], 'error': public['error']})
+        return public
 
     # ---------------------------------------------------------------- worker
     def _needs_approval(self, job):

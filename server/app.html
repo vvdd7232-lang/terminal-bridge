@@ -178,6 +178,16 @@
   .sendbtn:hover{filter:brightness(1.15)}
   .sendbtn:disabled{opacity:.5;cursor:wait}
   .composer-hint{max-width:800px;margin:8px auto 0;text-align:center;font-size:11.5px;color:var(--muted2)}
+  .composer-modes{max-width:800px;margin:0 auto 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .modechip{background:#0d1119;border:1px solid var(--line2);color:var(--muted);border-radius:999px;padding:6px 13px;font-size:12.5px;font-weight:700;cursor:pointer}
+  .modechip.active{background:var(--violet);border-color:var(--violet);color:#fff}
+  .composer-note{font-size:11.5px;color:var(--muted2)}
+  .composer textarea{flex:1;min-width:0;background:transparent;border:0;color:var(--text);font-size:14.5px;line-height:1.45;padding:8px 4px;outline:none;resize:none;max-height:130px;font-family:inherit}
+  .composer textarea::placeholder{color:var(--muted2)}
+  .out-pill{font-size:10.5px;font-weight:800;border-radius:999px;padding:2px 9px;background:rgba(255,255,255,.14);color:#e9d5ff;white-space:nowrap}
+  .out-pill.sent{background:#14532d;color:#86efac}
+  .out-pill.failed{background:#7f1d1d;color:#fca5a5}
+  .out-pill.claimed{background:#713f12;color:#fde68a}
 
   @media(max-width:920px){
     .shell{grid-template-columns:1fr}
@@ -323,18 +333,31 @@ git status --short
           <button class="pillbtn" id="blockRunBtn" type="button" style="background:var(--violet);border-color:var(--violet);color:#fff;font-weight:800">Отправить в движок</button>
         </div>
       </div>
+      <div class="composer-modes">
+        <button type="button" class="modechip active" id="modeChatBtn">💬 Веб-чат</button>
+        <button type="button" class="modechip" id="modeTermBtn">⌨ Терминал</button>
+        <span class="composer-note" id="composerNote">сообщение уйдёт во вкладку выбранного чата — вкладку трогать не нужно, ответ придёт сюда</span>
+      </div>
       <form class="composer" id="manualForm">
-        <button class="iconbtn" id="attachBlockBtn" type="button" title="Вставить execute-блок">＋</button>
-        <input id="manualInput" type="text" placeholder="Команда для терминала… (Enter — выполнить)" autocomplete="off" spellcheck="false">
-        <select id="manualRunner" title="Среда выполнения">
+        <button class="iconbtn hidden" id="attachBlockBtn" type="button" title="Вставить execute-блок">＋</button>
+        <textarea id="chatInput" rows="2" placeholder="Сообщение для веб-чата… (Enter — отправить, Shift+Enter — новая строка)" autocomplete="off" spellcheck="false"></textarea>
+        <select id="chatSite" title="Куда отправлять сообщение">
+          <option value="deepseek">DeepSeek</option>
+          <option value="chatgpt">ChatGPT</option>
+          <option value="claude">Claude</option>
+          <option value="arena">Arena</option>
+          <option value="gigachat">GigaChat</option>
+        </select>
+        <input id="manualInput" class="hidden" type="text" placeholder="Команда для терминала… (Enter — выполнить)" autocomplete="off" spellcheck="false">
+        <select id="manualRunner" class="hidden" title="Среда выполнения">
           <option value="shell">shell</option>
           <option value="python">python</option>
           <option value="node">node</option>
           <option value="powershell">powershell</option>
         </select>
-        <button class="sendbtn" id="manualRunBtn" type="submit" title="Выполнить">↑</button>
+        <button class="sendbtn" id="manualRunBtn" type="submit" title="Отправить">↑</button>
       </form>
-      <p class="composer-hint">Enter — выполнить в терминале приложения · кнопку «＋» — вставить execute-блок · блоки из веб-чатов подхватывает расширение в своей вкладке</p>
+      <p class="composer-hint" id="composerHint">Enter — отправить в веб-чат · Shift+Enter — новая строка · вкладка чата должна быть открыта: расширение само вставит текст и нажмёт отправку</p>
     </div>
   </main>
 </div>
@@ -348,6 +371,10 @@ git status --short
   var renderedIds = {};
   var jobCards = {};   // job_id -> {group, chip, meta, statusPill, footDanger, resultDone, approvalEl, site}
   var mirrorBubbles = {}; // mirror_id -> {wrap, body, site} (зеркало из веб-чата)
+  var outgoingBubbles = {}; // out_id -> {wrap, pill, text, site, status} (наши сообщения в веб-чат)
+  var pendingOutgoing = {}; // tmp -> rec (оптимистичные, до ответа /app/send)
+  var outTmpSeq = 0;
+  var composerMode = "chat"; // chat | terminal
   var currentState = null;
   var currentFilter = "all";
   var TERMINAL = {done:1, skipped:1, blocked:1, error:1};
@@ -636,6 +663,68 @@ git status --short
     });
   }
 
+  /* ---------------- исходящие: наш чат -> веб-чат ---------------- */
+  var OUT_STATUS_TEXT = {
+    queued: "в очереди", claimed: "отправляется во вкладку…",
+    sent: "отправлено ✓", failed: "не отправлено"
+  };
+  function setOutgoingPill(rec, status, error){
+    rec.status = status;
+    rec.pill.className = "out-pill " + status;
+    rec.pill.textContent = status === "failed"
+      ? "не отправлено" + (error ? ": " + error : "")
+      : (OUT_STATUS_TEXT[status] || status);
+  }
+  function createOutgoingBubble(text, site){
+    var empty = $("feedEmpty"); if(empty) empty.remove();
+    var wrap = el("div", "user-msg");
+    wrap.setAttribute("data-site", siteKey(site) || site);
+    var labelRow = el("div");
+    labelRow.style.cssText = "display:flex;gap:8px;align-items:center;margin-bottom:4px;flex-wrap:wrap";
+    var label = el("span", null, "Вы → " + siteLabel(site));
+    label.style.cssText = "font-size:11px;font-weight:800;color:#c4b5fd";
+    var pill = el("span", "out-pill", OUT_STATUS_TEXT.queued);
+    labelRow.appendChild(label); labelRow.appendChild(pill);
+    var body = el("div"); body.textContent = text;
+    wrap.appendChild(labelRow); wrap.appendChild(body);
+    feedInner.appendChild(wrap);
+    applyFilterTo(wrap, site);
+    return {wrap: wrap, pill: pill, body: body, text: text, site: site, tmp: null, status: "queued"};
+  }
+  function addOutgoingBubble(text, site){
+    var rec = createOutgoingBubble(text, site);
+    rec.tmp = "tmp" + (++outTmpSeq);
+    pendingOutgoing[rec.tmp] = rec;
+    scrollFeed(true);
+    return rec;
+  }
+  function upsertOutgoingBubble(ev){
+    var ex = ev.extra || {};
+    var outId = ex.out_id || ("ev-" + ev.id);
+    var site = ex.site || ev.site || "deepseek";
+    var text = ex.text || ev.code || "";
+    var rec = outgoingBubbles[outId];
+    if(!rec){
+      // SSE мог прийти раньше ответа /app/send: подхватываем оптимистичный баббл
+      for(var k in pendingOutgoing){
+        var p = pendingOutgoing[k];
+        if(p.text === text && siteKey(p.site) === siteKey(site)){
+          rec = p; delete pendingOutgoing[k]; break;
+        }
+      }
+    }
+    if(!rec) rec = createOutgoingBubble(text, site);
+    outgoingBubbles[outId] = rec;
+    rec.wrap.setAttribute("data-out-id", outId);
+    if(ex.status) setOutgoingPill(rec, ex.status, ex.error);
+    return rec;
+  }
+  function updateOutgoingStatus(ev){
+    var ex = ev.extra || {};
+    var rec = outgoingBubbles[ex.out_id];
+    if(rec && ex.status) setOutgoingPill(rec, ex.status, ex.error);
+  }
+
   function renderEvent(ev){
     if(ev.id != null){
       if(renderedIds[ev.id]) return;
@@ -645,6 +734,10 @@ git status --short
       upsertMirrorBubble(ev);
     } else if(ev.kind === "execution_result"){
       renderExecution(ev);
+    } else if(ev.kind === "outgoing_message"){
+      upsertOutgoingBubble(ev);
+    } else if(ev.kind === "outgoing_status"){
+      updateOutgoingStatus(ev);
     } else if(ev.job_id){
       var rec = ensureJobCard(ev);
       setDanger(rec, dangerFromMessage(ev.message));
@@ -799,7 +892,7 @@ git status --short
       pill.classList.remove("on"); pill.classList.add("warn");
       $("ssePillText").textContent = "SSE · переподключение…";
     });
-    var kinds = ["job_queued","job_duplicate","waiting_approval","approval_granted","executing","job_finished","mode_changed","paused","resumed","stopped"];
+    var kinds = ["job_queued","job_duplicate","waiting_approval","approval_granted","executing","job_finished","mode_changed","paused","resumed","stopped","mirror_message","execution_result","outgoing_message","outgoing_status"];
     kinds.forEach(function(kind){
       es.addEventListener(kind, function(e){
         try{ renderEvent(JSON.parse(e.data)); }catch(_){}
@@ -864,8 +957,64 @@ git status --short
     }
   }
 
+  /* ---------------- композер: веб-чат / терминал ---------------- */
+  function setComposerMode(mode){
+    composerMode = mode;
+    var chat = mode === "chat";
+    $("modeChatBtn").classList.toggle("active", chat);
+    $("modeTermBtn").classList.toggle("active", !chat);
+    $("chatInput").classList.toggle("hidden", !chat);
+    $("chatSite").classList.toggle("hidden", !chat);
+    $("manualInput").classList.toggle("hidden", chat);
+    $("manualRunner").classList.toggle("hidden", chat);
+    $("attachBlockBtn").classList.toggle("hidden", chat);
+    $("composerNote").textContent = chat
+      ? "сообщение уйдёт во вкладку выбранного чата — вкладку трогать не нужно, ответ придёт сюда"
+      : "команда выполняется локально сервером, как обычно";
+    $("composerHint").textContent = chat
+      ? "Enter — отправить в веб-чат · Shift+Enter — новая строка · вкладка чата должна быть открыта: расширение само вставит текст и нажмёт отправку"
+      : "Enter — выполнить в терминале приложения · кнопку «＋» — вставить execute-блок · блоки из веб-чатов подхватывает расширение в своей вкладке";
+    (chat ? $("chatInput") : $("manualInput")).focus();
+  }
+  $("modeChatBtn").addEventListener("click", function(){ setComposerMode("chat"); });
+  $("modeTermBtn").addEventListener("click", function(){ setComposerMode("terminal"); });
+  $("chatInput").addEventListener("keydown", function(e){
+    if(e.key === "Enter" && !e.shiftKey){
+      e.preventDefault();
+      $("manualForm").dispatchEvent(new Event("submit", {bubbles: true, cancelable: true}));
+    }
+  });
+
+  async function sendChatMessage(){
+    var text = $("chatInput").value.trim();
+    if(!text) return;
+    $("chatInput").value = "";
+    var site = $("chatSite").value || "deepseek";
+    var rec = addOutgoingBubble(text, site);
+    var btn = $("manualRunBtn"); btn.disabled = true;
+    try{
+      var d = await api("/app/send", {body: {text: text, site: site}});
+      var outId = d.result && d.result.id;
+      if(outId){
+        var existing = outgoingBubbles[outId];
+        if(existing && existing !== rec) rec.wrap.remove(); // SSE уже нарисовал настоящий баббл
+        delete pendingOutgoing[rec.tmp];
+        if(!outgoingBubbles[outId]){
+          outgoingBubbles[outId] = rec;
+          rec.wrap.setAttribute("data-out-id", outId);
+        }
+      }
+    }catch(err){
+      delete pendingOutgoing[rec.tmp];
+      setOutgoingPill(rec, "failed", err.message);
+    }
+    btn.disabled = false;
+    $("chatInput").focus();
+  }
+
   $("manualForm").addEventListener("submit", async function(e){
     e.preventDefault();
+    if(composerMode === "chat"){ await sendChatMessage(); return; }
     var cmd = $("manualInput").value.trim();
     if(!cmd) return;
     $("manualInput").value = "";
@@ -967,6 +1116,13 @@ git status --short
       $("sessionList").querySelectorAll(".session-item").forEach(function(x){ x.classList.remove("active"); });
       btn.classList.add("active");
       currentFilter = btn.getAttribute("data-filter");
+      // Фильтр по сайту заодно выбирает, куда писать сообщения из композера
+      var cs = $("chatSite");
+      if(cs && currentFilter && currentFilter !== "all"){
+        for(var oi = 0; oi < cs.options.length; oi++){
+          if(cs.options[oi].value === currentFilter){ cs.value = currentFilter; break; }
+        }
+      }
       var title = btn.querySelector(".t").textContent;
       $("sessionTitle").textContent = title;
       $("sessionSub").textContent = currentFilter === "all"
@@ -986,11 +1142,12 @@ git status --short
   $("newChatBtn").addEventListener("click", function(){
     var all = $("sessionList").querySelector("[data-filter='all']");
     if(all) all.click();
-    $("manualInput").focus();
+    (composerMode === "chat" ? $("chatInput") : $("manualInput")).focus();
     feed.scrollTop = feed.scrollHeight;
   });
 
   /* ---------------- старт ---------------- */
+  setComposerMode("chat");
   loadStatuses();
   loadState();
   loadHistory();

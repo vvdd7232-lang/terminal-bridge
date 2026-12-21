@@ -27,6 +27,8 @@ function check(name, actual, expected) {
 function checkTrue(name, actual) { check(name, !!actual, true); }
 
 const calls = [];
+const sendBodies = [];
+const sseInstances = [];
 const HIST = [
   { id: 1, ts: 1700000000, kind: 'mirror_message', job_id: null, site: 'chat.deepseek.com', runner: '', code: 'Проверь статус', status: '', message: '',
     extra: { mirror_id: 'deepseek:user:aaa:0', role: 'user', text: 'Проверь статус', streaming: false } },
@@ -46,14 +48,19 @@ function fakeFetch(url, opts) {
   if (p.includes('/mcp/servers')) return mk({ ok: true, enabled: false, servers: [], tools: 0 });
   if (p.includes('/app/state')) return mk({ ok: true, state: { mode: 'confirm', max_steps: 10, steps: 0, active: 0, counters: { done: 0 }, waiting: null, executing: null, paused: false } });
   if (p.includes('/app/history')) return mk({ ok: true, events: HIST });
+  if (p.includes('/app/send')) {
+    try { sendBodies.push(JSON.parse(opts.body)); } catch (e) { /* ignore */ }
+    return mk({ ok: true, result: { id: 'out-1', text: 'x', site: 'deepseek', status: 'queued' } });
+  }
   if (p.includes('/app/block')) return mk({ ok: true, job: { id: 'job-101', site: 'app-terminal', runner: 'shell', code: 'ls -la', danger: null, sniffed: false } });
   if (p.includes('/app/jobs/job-101')) return mk({ ok: true, job: { id: 'job-101', status: 'done', result: { stdout: 'file.txt\n', stderr: '', exit_code: 0 } } });
   if (p.includes('/app/approve')) return mk({ ok: true });
   return mk({ ok: true });
 }
 class FakeEventSource {
-  constructor(url) { this.url = url; this.listeners = {}; }
+  constructor(url) { this.url = url; this.listeners = {}; sseInstances.push(this); }
   addEventListener(name, fn) { (this.listeners[name] = this.listeners[name] || []).push(fn); }
+  emit(kind, obj) { (this.listeners[kind] || []).forEach((fn) => fn({ data: JSON.stringify(obj) })); }
 }
 
 const dom = new JSDOM(html, {
@@ -82,7 +89,33 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   checkTrue('результат выполнения с выводом', d.body.textContent.includes('On branch main'));
   checkTrue('exit=0 в результатах', d.body.textContent.includes('exit=0'));
 
+  console.log('\napp-chat: исходящее сообщение в веб-чат');
+  checkTrue('по умолчанию режим чата: поле ввода видно', !d.getElementById('chatInput').classList.contains('hidden'));
+  checkTrue('по умолчанию режим чата: терминальное поле скрыто', d.getElementById('manualInput').classList.contains('hidden'));
+  d.getElementById('chatInput').value = 'Проверь ветку и скажи статус';
+  d.getElementById('manualForm').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(150);
+  check('POST /app/send ходил (тело: текст+сайт)',
+    sendBodies.length === 1 && (sendBodies[0].text + '|' + sendBodies[0].site),
+    'Проверь ветку и скажи статус|deepseek');
+  const outBubble = d.querySelector('[data-out-id="out-1"]');
+  checkTrue('исходящий баббл с текстом', outBubble && outBubble.textContent.includes('Проверь ветку и скажи статус'));
+  checkTrue('исходящий баббл подписан сайтом', outBubble && outBubble.textContent.includes('DeepSeek'));
+  checkTrue('статус «в очереди»', outBubble && outBubble.querySelector('.out-pill') && outBubble.querySelector('.out-pill').textContent.includes('в очереди'));
+  const es = sseInstances[0];
+  checkTrue('SSE-подписка создана', !!es);
+  if (es) {
+    es.emit('outgoing_message', { id: 501, kind: 'outgoing_message', site: 'deepseek', code: 'Проверь ветку и скажи статус', extra: { out_id: 'out-1', text: 'Проверь ветку и скажи статус', site: 'deepseek', status: 'claimed' } });
+    await sleep(30);
+    check('SSE outgoing_message не плодит дубль баббла', d.querySelectorAll('[data-out-id="out-1"]').length, 1);
+    es.emit('outgoing_status', { id: 502, kind: 'outgoing_status', site: 'deepseek', extra: { out_id: 'out-1', status: 'sent', site: 'deepseek', error: '' } });
+    await sleep(30);
+    checkTrue('статус стал «отправлено»', outBubble && outBubble.querySelector('.out-pill').textContent.includes('отправлено'));
+  }
+
   console.log('\napp-chat: ручная команда из композера');
+  d.getElementById('modeTermBtn').click();
+  checkTrue('режим терминала: терминальное поле видно', !d.getElementById('manualInput').classList.contains('hidden'));
   d.getElementById('manualInput').value = 'ls -la';
   d.getElementById('manualForm').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
   await sleep(1700);

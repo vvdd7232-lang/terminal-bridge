@@ -27,8 +27,9 @@
     '.result-streaming',
   ];
 
-  function site(id, label, hosts, stopSelectors, messages) {
+  function site(id, label, hosts, stopSelectors, messages, io) {
     messages = messages || {};
+    io = io || {};
     return {
       id: id,
       label: label,
@@ -39,6 +40,10 @@
       // каждый сайт уточняются по HTML-фикстурам (см. docs/PLAN-app.md).
       userSelectors: messages.user || [],
       assistantSelectors: messages.assistant || [],
+      // Поле ввода и кнопка отправки: сообщение из НАШЕГО чата уходит во
+      // вкладку веб-чата без рук пользователя (findComposer/findSendButton).
+      composerSelectors: io.composer || [],
+      sendSelectors: io.send || [],
     };
   }
 
@@ -53,10 +58,25 @@
       // появятся из adapter.userSelectors после проверки на живом сайте.
       assistantSelectors: ['.ds-markdown', '[class*="ds-markdown"]'],
       userSelectors: [],
+    }, {
+      // Поле ввода DeepSeek — textarea (placeholder «给 DeepSeek 发送消息»);
+      // кнопка отправки без стабильного селектора — подстрахует Enter.
+      composer: [
+        'textarea[placeholder*="DeepSeek"]',
+        'textarea[placeholder*="发送消息"]',
+        'textarea[data-testid*="composer" i]',
+      ],
+      send: [
+        'button[aria-label*="发送" i]',
+        'button[data-testid*="send" i]',
+      ],
     }),
     site('chatgpt', 'ChatGPT', ['chatgpt.com', 'chat.openai.com'], [
       'button[data-testid="stop-button"]',
-    ]),
+    ], undefined, {
+      composer: ['#prompt-textarea'],
+      send: ['button[data-testid="send-button"]'],
+    }),
     site('claude', 'Claude', ['claude.ai'], [
       'button[aria-label*="Stop response" i]',
     ]),
@@ -90,6 +110,8 @@
       stopSelectors: GENERIC_STOP_SELECTORS.slice(),
       userSelectors: [],
       assistantSelectors: [],
+      composerSelectors: [],
+      sendSelectors: [],
     };
   }
 
@@ -106,6 +128,8 @@
             stopSelectors: s.stopSelectors.slice(),
             userSelectors: (s.userSelectors || []).slice(),
             assistantSelectors: (s.assistantSelectors || []).slice(),
+            composerSelectors: (s.composerSelectors || []).slice(),
+            sendSelectors: (s.sendSelectors || []).slice(),
           };
         }
       }
@@ -243,13 +267,182 @@
     });
   }
 
+  /* ------------------------------------------------------------------ *
+   * Исходящие: сообщение из приложения пишется в поле ввода веб-чата.
+   * findComposer — адаптерные селекторы, затем generic (самое нижнее
+   * видимое поле композера; свои панели расширения исключаются).
+   * Вставка в React-контролируемые поля — через native setter + input,
+   * у contenteditable — execCommand insertText. Отправка — кнопка сайта,
+   * иначе Enter (DeepSeek принимает, ChatGPT — тоже).
+   * ------------------------------------------------------------------ */
+  const GENERIC_COMPOSER_SELECTORS = [
+    'textarea[data-testid*="composer" i]',
+    '[contenteditable="true"][data-testid*="composer" i]',
+    '[contenteditable="true"][role="textbox"]',
+    '#prompt-textarea',
+    'textarea[placeholder*="Message" i]',
+    'textarea[placeholder*="Ask" i]',
+    'textarea[placeholder*="Сообщение" i]',
+    'textarea[placeholder*="Напишите" i]',
+    'textarea[placeholder*="发送消息"]',
+    'div[contenteditable="true"]',
+    'textarea',
+  ];
+
+  const GENERIC_SEND_SELECTORS = [
+    'button[data-testid*="send" i]',
+    'button[aria-label*="send message" i]',
+    'button[aria-label*="send" i]',
+    'button[aria-label*="отправить" i]',
+    '[role="button"][data-testid*="send" i]',
+  ];
+
+  function isExtensionUi(el) {
+    if (!el) return true;
+    try {
+      if (el.closest && el.closest('.ax-exec-panel, .ax-panel-host, .ax-panel, [data-ax-panel]')) return true;
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+
+  function isVisible(el, isVisibleFn) {
+    if (!isVisibleFn) return true;
+    try { return !!isVisibleFn(el); } catch (e) { return false; }
+  }
+
+  function findComposer(doc, hostname, isVisibleFn) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return null;
+    const host = hostname || (doc.location && doc.location.hostname) || '';
+    const adapter = adapterForHost(host);
+    const selectors = (adapter.composerSelectors || []).concat(GENERIC_COMPOSER_SELECTORS);
+    let candidates = [];
+    const seen = new Set();
+    for (const sel of selectors) {
+      let found;
+      try { found = doc.querySelectorAll(sel); } catch (e) { continue; }
+      for (const el of found) {
+        if (seen.has(el)) continue;
+        seen.add(el);
+        if (isExtensionUi(el)) continue;
+        if (el.disabled || el.readOnly) continue;
+        if (!isVisible(el, isVisibleFn)) continue;
+        candidates.push(el);
+      }
+      // Точный селектор адаптера нашёлся — generic уже не нужен.
+      if (candidates.length && (adapter.composerSelectors || []).length &&
+          selectors.indexOf(sel) < adapter.composerSelectors.length) {
+        break;
+      }
+    }
+    if (!candidates.length) return null;
+    // Композер чата — у низа страницы: берём последнее по документу поле.
+    let best = candidates[candidates.length - 1];
+    for (const el of candidates) {
+      try {
+        const p = best.compareDocumentPosition(el);
+        if (p & 4) best = el; // DOCUMENT_POSITION_FOLLOWING: el идёт после best
+      } catch (e) { /* ignore */ }
+    }
+    return best;
+  }
+
+  function findSendButton(doc, hostname, isVisibleFn) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return null;
+    const host = hostname || (doc.location && doc.location.hostname) || '';
+    const adapter = adapterForHost(host);
+    const selectors = (adapter.sendSelectors || []).concat(GENERIC_SEND_SELECTORS);
+    for (const sel of selectors) {
+      let found;
+      try { found = doc.querySelectorAll(sel); } catch (e) { continue; }
+      for (const el of found) {
+        if (isExtensionUi(el)) continue;
+        if (el.disabled) continue;
+        if (!isVisible(el, isVisibleFn)) continue;
+        return el;
+      }
+    }
+    return null;
+  }
+
+  function composerValue(el) {
+    if (!el) return '';
+    const tag = (el.tagName || '').toUpperCase();
+    if (tag === 'TEXTAREA' || tag === 'INPUT') return String(el.value || '');
+    return String(el.innerText != null ? el.innerText : el.textContent || '');
+  }
+
+  function insertTextIntoComposer(doc, el, text) {
+    if (!doc || !el) return false;
+    const view = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+    const value = String(text == null ? '' : text);
+    try { el.focus(); } catch (e) { /* ignore */ }
+    const tag = (el.tagName || '').toUpperCase();
+    try {
+      if (tag === 'TEXTAREA' || tag === 'INPUT') {
+        // React-контролируемые поля: прямое el.value игнорируется,
+        // нужен native setter + событие input.
+        const proto = tag === 'TEXTAREA'
+          ? (view && view.HTMLTextAreaElement && view.HTMLTextAreaElement.prototype)
+          : (view && view.HTMLInputElement && view.HTMLInputElement.prototype);
+        const setter = proto && Object.getOwnPropertyDescriptor(proto, 'value');
+        if (setter && setter.set) setter.set.call(el, value);
+        else el.value = value;
+        if (view) {
+          try { el.dispatchEvent(new view.Event('input', { bubbles: true })); } catch (e) { /* ignore */ }
+          try { el.dispatchEvent(new view.Event('change', { bubbles: true })); } catch (e) { /* ignore */ }
+        }
+      } else {
+        // contenteditable (ChatGPT/Claude): insertText — естественный путь редактора.
+        let done = false;
+        try { done = !!doc.execCommand('insertText', false, value); } catch (e) { done = false; }
+        if (!done || composerValue(el).indexOf(value.slice(0, 20)) === -1) {
+          el.textContent = value;
+          if (view) {
+            try { el.dispatchEvent(new view.Event('input', { bubbles: true })); } catch (e) { /* ignore */ }
+          }
+        } else if (view) {
+          try { el.dispatchEvent(new view.Event('input', { bubbles: true })); } catch (e) { /* ignore */ }
+        }
+      }
+    } catch (e) {
+      return false;
+    }
+    return composerValue(el).length > 0;
+  }
+
+  function pressEnter(doc, el) {
+    if (!el) return false;
+    const view = (doc && doc.defaultView) || (typeof window !== 'undefined' ? window : null);
+    if (!view || typeof view.KeyboardEvent !== 'function') return false;
+    const mk = (type) => {
+      try {
+        return new view.KeyboardEvent(type, {
+          key: 'Enter', code: 'Enter', keyCode: 13, which: 13,
+          bubbles: true, cancelable: true,
+        });
+      } catch (e) { return null; }
+    };
+    let ok = false;
+    for (const type of ['keydown', 'keypress', 'keyup']) {
+      const ev = mk(type);
+      if (ev) { try { ok = !!el.dispatchEvent(ev) || ok; } catch (e) { /* ignore */ } }
+    }
+    return ok;
+  }
+
   return {
     SITES,
     GENERIC_STOP_SELECTORS,
+    GENERIC_COMPOSER_SELECTORS,
+    GENERIC_SEND_SELECTORS,
     normalizeHost,
     adapterForHost,
     stopSelectorsFor,
     findStopButton,
     extractMessages,
+    findComposer,
+    findSendButton,
+    insertTextIntoComposer,
+    pressEnter,
   };
 });

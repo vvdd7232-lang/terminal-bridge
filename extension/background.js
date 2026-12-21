@@ -449,6 +449,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         // Зеркало сообщений веб-чата в приложение (content.js mirrorScan)
         const data = await serverRequest('/app/mirror', { method: 'POST', body: msg.payload || {}, timeout: 10 });
         sendResponse({ ok: true, result: data });
+      } else if (msg.type === 'AX_APP_OUTGOING') {
+        // Обратное направление: вкладка веб-чата забирает сообщения,
+        // написанные пользователем в НАШЕМ чате (content.js outgoingScan).
+        // Только для своего сайта — сервер фильтрует по ?site= и клеймит.
+        const site = encodeURIComponent(String((msg.payload && msg.payload.site) || ''));
+        const done = await serverRequest('/app/outgoing?site=' + site, { timeout: 10 });
+        sendResponse({ ok: true, result: done });
+      } else if (msg.type === 'AX_APP_OUTGOING_DONE') {
+        const data = await serverRequest('/app/outgoing-done', { method: 'POST', body: msg.payload || {}, timeout: 10 });
+        sendResponse({ ok: true, result: data });
       } else if (msg.type === 'AX_APP_BLOCK') {
         // Приложение-компаньон: блок уходит серверному движку автопилота
         // (очередь/подтверждение/политика — там), панель потом поллит AX_APP_JOB.

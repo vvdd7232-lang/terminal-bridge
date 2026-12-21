@@ -1248,6 +1248,17 @@ class Handler(BaseHTTPRequestHandler):
                 if job is None:
                     return self._json({'ok': False, 'error': 'unknown job: ' + job_id}, 404)
                 return self._json({'ok': True, 'job': job})
+            if req_path == '/app/outgoing':
+                # Расширение (вкладка веб-чата) забирает сообщения, написанные
+                # пользователем в нашем чате: ?site=chat.deepseek.com —
+                # только для этого сайта, забранные помечаются claimed.
+                qs = parse_qs(urlparse(self.path).query)
+                site = (qs.get('site') or [''])[0]
+                try:
+                    limit = int((qs.get('limit') or ['5'])[0])
+                except ValueError:
+                    limit = 5
+                return self._json({'ok': True, 'messages': APP_ENGINE.pending_outgoing(site, limit)})
             return self._json({'ok': False, 'error': 'unknown endpoint'}, 404)
         if req_path == '/mcp/servers':
             if not self._check_token():
@@ -1327,6 +1338,21 @@ class Handler(BaseHTTPRequestHandler):
                     payload.get('mirror_id'), payload.get('streaming'))
             except ValueError as e:
                 return self._json({'ok': False, 'error': str(e)}, 400)
+            return self._json({'ok': True, 'result': res})
+        if req_path == '/app/send':
+            # Сообщение из НАШЕГО чата во вкладку веб-чата: движок ставит его
+            # в очередь, расширение вставит в поле ввода сайта и отправит.
+            try:
+                res = APP_ENGINE.enqueue_outgoing(payload.get('text'), payload.get('site'))
+            except ValueError as e:
+                return self._json({'ok': False, 'error': str(e)}, 400)
+            return self._json({'ok': True, 'result': res}, 202)
+        if req_path == '/app/outgoing-done':
+            # Расширение отчиталось: вставило и отправило (или честно не смогло)
+            res = APP_ENGINE.complete_outgoing(
+                payload.get('id'), payload.get('ok') is not False, payload.get('error'))
+            if res is None:
+                return self._json({'ok': False, 'error': 'unknown outgoing id'}, 404)
             return self._json({'ok': True, 'result': res})
         if req_path == '/app/block':
             ok_rate, wait_s = _check_rate()
