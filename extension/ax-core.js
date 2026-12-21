@@ -337,10 +337,19 @@
   // --- статус активной генерации ИИ ---
   AX.isGenerationActive = function () {
     try {
-      const stopBtn = document.querySelector(
-        'button[data-testid*="stop" i], button[aria-label*="stop" i], button[aria-label*="остановить" i], ' +
-        '[role="button"][data-testid*="stop" i], [role="button"][aria-label*="stop" i], .result-streaming'
-      );
+      // Сначала адаптер сайта (ax-sites.js): свои селекторы кнопки Stop
+      // поверх generic. Без адаптера (старые тесты/неизвестный сайт) —
+      // прежняя generic-логика, поведение не меняется.
+      const sites = (typeof window !== 'undefined' && window.AXSites) || null;
+      let stopBtn = null;
+      if (sites && typeof sites.findStopButton === 'function') {
+        stopBtn = sites.findStopButton(document, location.hostname, AX.isVisibleEl);
+      } else {
+        stopBtn = document.querySelector(
+          'button[data-testid*="stop" i], button[aria-label*="stop" i], button[aria-label*="остановить" i], ' +
+          '[role="button"][data-testid*="stop" i], [role="button"][aria-label*="stop" i], .result-streaming'
+        );
+      }
       if (stopBtn && AX.isVisibleEl(stopBtn)) return true;
     } catch (e) { /* ignore */ }
     return false;

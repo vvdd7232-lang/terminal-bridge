@@ -62,6 +62,11 @@
         const sniffed = D.sniffRunner(command);
         if (sniffed) info = { lang: info.lang, runner: sniffed };
       }
+      // Хэш содержимого — отпечаток панели (dataset.axHash ниже): пригодится
+      // делегированию серверному движку и дедупу там. Панель при этом НЕ
+      // подавляем: перерисованный <pre> обязан получить свою кнопку рядом,
+      // а панели-сироты уже чистит блок ниже (см. panel-autopilot test[5]).
+      const bHash = (typeof D.blockHash === 'function') ? D.blockHash(command, info.runner) : '';
       try {
         // Повторный рендер чата создаёт НОВЫЙ <pre> под тот же блок — старая
         // панель оставалась в DOM навсегда. Убираем любые осиротевшие панели перед вставкой.
@@ -80,6 +85,10 @@
           }
         }
         const panel = AX.buildPanel(pre, info, command, { weak, forced: force });
+        if (bHash && panel.dataset) {
+          panel.dataset.axHash = bHash;
+          panel.dataset.axRunner = info.runner;
+        }
         pre.insertAdjacentElement('afterend', panel);
         pre.dataset.axDone = '1';
         if (AX.settings.autoExecute) panel._axStart();

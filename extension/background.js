@@ -438,6 +438,41 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       } else if (msg.type === 'AX_ABORT') {
         const runId = msg.runId || (msg.payload && msg.payload.runId);
         sendResponse(await abortCommand({ runId }));
+      } else if (msg.type === 'AX_APP_BLOCK') {
+        // Приложение-компаньон: блок уходит серверному движку автопилота
+        // (очередь/подтверждение/политика — там), панель потом поллит AX_APP_JOB.
+        const data = await serverRequest('/app/block', { method: 'POST', body: msg.payload || {}, timeout: 10 });
+        sendResponse({ ok: true, result: maskResult(data, '', await getAuthToken()) });
+      } else if (msg.type === 'AX_APP_JOB') {
+        const jid = String(msg.jobId || (msg.payload && msg.payload.id) || '').trim();
+        if (!jid) { sendResponse({ ok: false, error: 'missing job id' }); }
+        else {
+          const data = await serverRequest('/app/jobs/' + encodeURIComponent(jid), { timeout: 10 });
+          sendResponse({ ok: true, result: maskResult(data, '', await getAuthToken()) });
+        }
+      } else if (msg.type === 'AX_APP_STATE') {
+        const data = await serverRequest('/app/state', { timeout: 10 });
+        sendResponse({ ok: true, result: data });
+      } else if (msg.type === 'AX_APP_APPROVE') {
+        const data = await serverRequest('/app/approve', {
+          method: 'POST',
+          body: { job_id: msg.jobId || (msg.payload && msg.payload.job_id), approved: msg.approved !== false },
+          timeout: 10,
+        });
+        sendResponse({ ok: true, result: maskResult(data, '', await getAuthToken()) });
+      } else if (msg.type === 'AX_APP_MODE') {
+        const data = await serverRequest('/app/mode', {
+          method: 'POST',
+          body: { mode: msg.mode, max_steps: msg.maxSteps },
+          timeout: 10,
+        });
+        sendResponse({ ok: true, result: data });
+      } else if (msg.type === 'AX_APP_PAUSE') {
+        const data = await serverRequest('/app/pause', { method: 'POST', body: { paused: msg.paused !== false }, timeout: 10 });
+        sendResponse({ ok: true, result: data });
+      } else if (msg.type === 'AX_APP_STOP') {
+        const data = await serverRequest('/app/stop', { method: 'POST', body: {}, timeout: 10 });
+        sendResponse({ ok: true, result: data });
       } else if (msg.type === 'AX_MCP_STATUS') {
         sendResponse({ ok: true, status: await mcpStatus() });
       } else if (msg.type === 'AX_MCP_TOOLS') {

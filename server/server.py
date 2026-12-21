@@ -16,6 +16,7 @@ import json
 import mimetypes
 import os
 import platform
+import queue
 import re
 import secrets
 import signal
@@ -28,10 +29,12 @@ import time
 # автозапуск) — поэтому добавляем свою папку в sys.path перед импортом.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mcp_client as _mcp  # noqa: E402
-from urllib.parse import urlparse
+import autopilot as _autopilot  # noqa: E402  (движок автопилота приложения-компаньона)
+import store as _app_store  # noqa: E402       (SQLite-журнал приложения)
+from urllib.parse import urlparse, parse_qs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = '2.12.10'
+VERSION = '2.13.0'
 MAX_OUTPUT = 1_000_000  # лимит stdout/stderr (меняется флагом --max-output, 0 = без лимита)
 DEFAULT_TIMEOUT = 30
 AUTH_TOKEN = None  # если задан - требуется заголовок X-Auth-Token для POST /run
@@ -990,6 +993,54 @@ def execute(payload):
     finally:
         _exec_semaphore.release()
 
+# --- Приложение-компаньон (/app): движок, политика, журнал -------------------
+# Отдельный модуль autopilot.py: один автомат на сервере вместо таймеров
+# автопилота в панелях расширения. Здесь только адаптер к execute()/MCP.
+
+def _app_mcp_caller(server_name, tool, arguments, timeout):
+    """Исполнитель MCP-блоков для движка: тот же Registry.call, что и /mcp/call,
+    но результат приведен к виду /run (ok/exit_code/stdout), понятному и
+    расширению, и странице приложения. Whitelist-режим запрещает MCP, как в
+    _mcp_guard: иначе это была бы дыра вокруг политики whitelist."""
+    if MCP_REGISTRY is None:
+        return {'ok': False, 'executed': False, 'blocked': True,
+                'error': 'MCP выключен: запустите сервер с флагом --mcp'}
+    if WHITELIST is not None:
+        return {'ok': False, 'executed': False, 'blocked': True,
+                'error': 'MCP запрещён в whitelist-режиме'}
+    for bad_key in ('__proto__', 'constructor', 'prototype'):
+        if bad_key in (arguments or {}):
+            return {'ok': False, 'executed': False,
+                    'error': 'arguments: недопустимый ключ ' + bad_key}
+    try:
+        result = MCP_REGISTRY.call(server_name, tool, arguments, timeout)
+    except _mcp.McpError as e:
+        return {'ok': False, 'executed': False, 'error': str(e)}
+    texts = []
+    if isinstance(result, dict) and isinstance(result.get('content'), list):
+        for part in result['content']:
+            if isinstance(part, dict) and isinstance(part.get('text'), str):
+                texts.append(part['text'])
+    stdout = '\n'.join(texts)
+    clipped, was_clipped = _clip(stdout)
+    return {'ok': True, 'executed': True, 'exit_code': 0, 'stdout': clipped,
+            'stderr': '', 'truncated': was_clipped, 'mcp_result': result}
+
+
+def _make_app_engine():
+    try:
+        store = _app_store.Store()
+    except Exception:
+        store = _app_store.Store(':memory:')
+    return _autopilot.AutopilotEngine(
+        executor=execute, store=store, mcp_caller=_app_mcp_caller,
+        abort_fn=_abort_proc)
+
+
+APP_ENGINE = _make_app_engine()
+APP_HTML_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'app.html')
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = 'TerminalBridge/' + VERSION
 
@@ -1033,6 +1084,110 @@ class Handler(BaseHTTPRequestHandler):
         got = (self.headers.get('X-Auth-Token') or '').strip()
         return hmac.compare_digest(got, AUTH_TOKEN)
 
+    def _app_token_ok(self):
+        """Токен для /app/*: заголовок ИЛИ ?token= (EventSource не умеет
+        заголовки). Сравнение — как везде, compare_digest."""
+        if not AUTH_TOKEN:
+            return True
+        got = (self.headers.get('X-Auth-Token') or '').strip()
+        if hmac.compare_digest(got, AUTH_TOKEN):
+            return True
+        try:
+            qs = parse_qs(urlparse(self.path).query)
+            cand = (qs.get('token') or [''])[0].strip()
+        except Exception:
+            cand = ''
+        return bool(cand) and hmac.compare_digest(cand, AUTH_TOKEN)
+
+    def _read_body_json(self):
+        """Читает JSON-тело POST. Возвращает (payload, None) или (None, (obj,code))."""
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+        except ValueError:
+            length = 0
+        if length < 0:
+            length = 0
+        if length > 10_000_000:
+            return None, ({'ok': False, 'error': 'body too large (max 10MB)'}, 413)
+        try:
+            self.request.settimeout(15)
+            raw = self.rfile.read(length) if length else b'{}'
+        except (TimeoutError, OSError):
+            return None, ({'ok': False, 'error': 'read timeout'}, 408)
+        finally:
+            try:
+                self.request.settimeout(None)
+            except OSError:
+                pass
+        try:
+            payload = json.loads(raw.decode('utf-8') or '{}')
+        except (ValueError, UnicodeDecodeError, RecursionError):
+            return None, ({'ok': False, 'error': 'invalid JSON'}, 400)
+        if not isinstance(payload, dict):
+            return None, ({'ok': False, 'error': 'JSON body must be an object'}, 400)
+        return payload, None
+
+    def _serve_app_page(self):
+        """Отдаёт страницу приложения. Токен встраивается в HTML на сервере,
+        НО только тому, кто точно наш: запрос без Origin (curl, прямой переход
+        в браузере) или Origin ровно нашего сервера (127.0.0.1:<порт>).
+        Чужой localhost-сайт (другой порт) страницу получит БЕЗ токена —
+        иначе он мог бы fetch-нуть /app и вытащить секрет, что /ax-token
+        специально запрещает (см. TestTokenAutosync)."""
+        try:
+            with open(APP_HTML_PATH, 'rb') as fh:
+                body = fh.read()
+        except OSError:
+            return self._json({'ok': False, 'error': 'app.html not found next to server.py'}, 500)
+        origin = (self.headers.get('Origin') or '').strip()
+        port = getattr(getattr(self, 'server', None), 'server_port', None)
+        self_origins = {
+            'http://127.0.0.1:%s' % port,
+            'http://localhost:%s' % port,
+            'http://[::1]:%s' % port,
+        }
+        embed_token = (not origin) or origin in self_origins
+        token_json = json.dumps(AUTH_TOKEN or '') if embed_token else '""'
+        body = body.replace(b'/*__AX_TOKEN__*/""', token_json.encode('utf-8'))
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _serve_app_events(self):
+        """SSE-поток ленты приложения: сначала state, потом события движка."""
+        sub = APP_ENGINE.subscribe()
+        try:
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream')
+            self.send_header('Cache-Control', 'no-cache')
+            self.send_header('Connection', 'keep-alive')
+            self.send_header('X-Accel-Buffering', 'no')
+            self.end_headers()
+            init = 'event: state\ndata: %s\n\n' % json.dumps(
+                APP_ENGINE.state(), ensure_ascii=False)
+            self.wfile.write(init.encode('utf-8'))
+            self.wfile.flush()
+            while True:
+                try:
+                    ev = sub.get(timeout=15)
+                except queue.Empty:
+                    self.wfile.write(b': keepalive\n\n')
+                    self.wfile.flush()
+                    continue
+                line = 'event: %s\ndata: %s\n\n' % (
+                    ev.get('kind') or 'message',
+                    json.dumps(ev, ensure_ascii=False))
+                self.wfile.write(line.encode('utf-8'))
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            APP_ENGINE.unsubscribe(sub)
+
     def _cors(self):
         # Никакого `*`: Origin-проверка выше и так отсекает чужие сайты, но
         # wildcard превратился бы в дыру, если её когда-нибудь ослабят.
@@ -1071,6 +1226,29 @@ class Handler(BaseHTTPRequestHandler):
                                'token': AUTH_TOKEN or ''})
         if not self._allowed():
             return self._json({'ok': False, 'error': 'forbidden: bad Host/Origin'}, 403)
+        if req_path in ('/app', '/app/index.html'):
+            return self._serve_app_page()
+        if req_path.startswith('/app/'):
+            if not self._app_token_ok():
+                return self._json({'ok': False, 'error': 'invalid or missing token (X-Auth-Token)'}, 401)
+            if req_path == '/app/state':
+                return self._json({'ok': True, 'state': APP_ENGINE.state()})
+            if req_path == '/app/history':
+                qs = parse_qs(urlparse(self.path).query)
+                try:
+                    limit = int((qs.get('limit') or ['50'])[0])
+                except ValueError:
+                    limit = 50
+                return self._json({'ok': True, 'events': APP_ENGINE.store.list_events(limit)})
+            if req_path == '/app/events':
+                return self._serve_app_events()
+            if req_path.startswith('/app/jobs/'):
+                job_id = req_path[len('/app/jobs/'):].strip('/')
+                job = APP_ENGINE.get_job(job_id)
+                if job is None:
+                    return self._json({'ok': False, 'error': 'unknown job: ' + job_id}, 404)
+                return self._json({'ok': True, 'job': job})
+            return self._json({'ok': False, 'error': 'unknown endpoint'}, 404)
         if req_path == '/mcp/servers':
             if not self._check_token():
                 return self._json({'ok': False, 'error': 'invalid or missing token (X-Auth-Token)'}, 401)
@@ -1098,36 +1276,17 @@ class Handler(BaseHTTPRequestHandler):
         if not self._allowed():
             return self._json({'ok': False, 'error': 'forbidden: bad Host/Origin'}, 403)
         req_path = urlparse(self.path).path.rstrip('/') or '/'
+        if req_path == '/app' or req_path.startswith('/app/'):
+            return self._app_post(req_path)
         if req_path in ('/mcp/tools', '/mcp/call', '/mcp/reload', '/mcp/report'):
             return self._mcp_post(req_path)
         if req_path not in ('/run', '/abort'):
             return self._json({'ok': False, 'error': 'unknown endpoint'}, 404)
         if not self._check_token():
             return self._json({'ok': False, 'error': 'invalid or missing token (X-Auth-Token)'}, 401)
-        try:
-            length = int(self.headers.get('Content-Length', 0))
-        except ValueError:
-            length = 0
-        if length < 0:
-            length = 0
-        if length > 10_000_000:
-            return self._json({'ok': False, 'error': 'body too large (max 10MB)'}, 413)
-        try:
-            self.request.settimeout(15)
-            raw = self.rfile.read(length) if length else b'{}'
-        except (TimeoutError, OSError):
-            return self._json({'ok': False, 'error': 'read timeout'}, 408)
-        finally:
-            try:
-                self.request.settimeout(None)
-            except OSError:
-                pass
-        try:
-            payload = json.loads(raw.decode('utf-8') or '{}')
-        except (ValueError, UnicodeDecodeError, RecursionError):
-            return self._json({'ok': False, 'error': 'invalid JSON'}, 400)
-        if not isinstance(payload, dict):
-            return self._json({'ok': False, 'error': 'JSON body must be an object'}, 400)
+        payload, err = self._read_body_json()
+        if err is not None:
+            return self._json(err[0], err[1])
 
         if req_path == '/abort':
             run_id = payload.get('run_id')
@@ -1142,6 +1301,45 @@ class Handler(BaseHTTPRequestHandler):
 
         result = execute(payload)
         self._json(result, 200 if result.get('ok') else 400)
+
+    # ---------- Приложение-компаньон (/app/*) ----------
+    def _app_post(self, req_path):
+        if not self._app_token_ok():
+            return self._json({'ok': False, 'error': 'invalid or missing token (X-Auth-Token)'}, 401)
+        payload, err = self._read_body_json()
+        if err is not None:
+            return self._json(err[0], err[1])
+        if req_path == '/app/block':
+            ok_rate, wait_s = _check_rate()
+            if not ok_rate:
+                return self._json({'ok': False, 'error': f'rate limit exceeded ({RATE_LIMIT}/min), retry in {wait_s:.1f}s'}, 429)
+            try:
+                job = APP_ENGINE.submit(payload)
+            except ValueError as e:
+                return self._json({'ok': False, 'error': str(e)}, 400)
+            return self._json({'ok': True, 'job': job}, 202)
+        if req_path == '/app/approve':
+            job_id = str(payload.get('job_id') or payload.get('id') or '').strip()
+            if not job_id:
+                return self._json({'ok': False, 'error': 'missing job_id'}, 400)
+            if APP_ENGINE.get_job(job_id) is None:
+                return self._json({'ok': False, 'error': 'unknown job: ' + job_id}, 404)
+            approved = payload.get('approved', True) is not False
+            if not APP_ENGINE.approve(job_id, approved):
+                return self._json({'ok': False, 'error': 'job is not waiting for approval'}, 409)
+            return self._json({'ok': True, 'job': APP_ENGINE.get_job(job_id)})
+        if req_path == '/app/mode':
+            try:
+                state = APP_ENGINE.set_mode(payload.get('mode'), payload.get('max_steps'))
+            except (ValueError, TypeError) as e:
+                return self._json({'ok': False, 'error': str(e)}, 400)
+            return self._json({'ok': True, 'state': state})
+        if req_path == '/app/pause':
+            state = APP_ENGINE.set_paused(bool(payload.get('paused', True)))
+            return self._json({'ok': True, 'state': state})
+        if req_path == '/app/stop':
+            return self._json({'ok': True, 'result': APP_ENGINE.stop()})
+        return self._json({'ok': False, 'error': 'unknown endpoint'}, 404)
 
     # ---------- MCP (экспериментально) ----------
     def _mcp_guard(self):

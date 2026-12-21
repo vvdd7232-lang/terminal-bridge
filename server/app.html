@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TerminalBridge — приложение</title>
+<style>
+  :root{
+    --bg:#0a0d13; --window:#10141d; --panel:#151a26; --panel2:#1a202e;
+    --line:#232a3b; --text:#e8ecf4; --muted:#8b94a7; --muted2:#5d6678;
+    --violet:#7c5cff; --violet2:#9d8bff; --green:#34d399; --green-dim:#123528;
+    --amber:#fbbf24; --red:#f87171; --cyan:#38bdf8; --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    background:radial-gradient(1100px 500px at 20% -10%,#1b1430 0%,transparent 60%),
+               radial-gradient(900px 500px at 90% -10%,#0d2033 0%,transparent 55%),var(--bg);
+    color:var(--text); padding:20px 16px 36px; min-height:100vh;
+  }
+  button{font-family:inherit;cursor:pointer}
+  input,select,textarea{font-family:inherit}
+  .wrap{max-width:1240px;margin:0 auto}
+  .hidden{display:none !important}
+
+  .topbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+  .logo{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,var(--violet),#4f34d1);
+    display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;color:#fff;
+    box-shadow:0 8px 24px rgba(124,92,255,.35)}
+  .topbar h1{font-size:20px}
+  .topbar h1 span{color:var(--violet2)}
+  .topbar .sub{color:var(--muted);font-size:12.5px;margin-top:2px}
+  .pills{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  .pill{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;border-radius:999px;padding:7px 13px;border:1px solid var(--line);color:var(--muted);background:var(--panel)}
+  .pill i{width:8px;height:8px;border-radius:50%;background:var(--muted2)}
+  .pill.on{color:var(--green);background:var(--green-dim);border-color:#1d4d38}
+  .pill.on i{background:var(--green);animation:pulse 2s infinite}
+  .pill.warn{color:var(--amber);background:#221a07;border-color:#4d3d12}
+  .pill.warn i{background:var(--amber)}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+  .window{background:var(--window);border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+  .layout{display:grid;grid-template-columns:1.55fr 1fr;min-height:600px}
+  @media(max-width:920px){.layout{grid-template-columns:1fr}}
+  .mainfeed{border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+  @media(max-width:920px){.mainfeed{border-right:0;border-bottom:1px solid var(--line)}}
+  .side{display:flex;flex-direction:column;background:var(--panel);min-width:0}
+
+  .statebar{list-style:none;display:flex;padding:16px 18px 6px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+  .statebar li{flex:1;min-width:100px;text-align:center;font-size:11.5px;font-weight:700;color:var(--muted2);padding-top:22px;position:relative;transition:.3s}
+  .statebar li::before{content:attr(data-n);position:absolute;top:0;left:50%;transform:translateX(-50%);width:26px;height:26px;border-radius:50%;border:2px solid var(--line);background:var(--window);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted);z-index:1}
+  .statebar li::after{content:"";position:absolute;top:13px;left:calc(-50% + 15px);right:calc(50% + 15px);height:2px;background:var(--line)}
+  .statebar li:first-child::after{display:none}
+  .statebar li.active{color:var(--cyan)}
+  .statebar li.active::before{border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 0 4px rgba(56,189,248,.15)}
+  .statebar li.done{color:var(--green)}
+  .statebar li.done::before{content:"✓";border-color:var(--green);background:var(--green-dim);color:var(--green)}
+  .statebar li.done::after{background:var(--green)}
+
+  .feedhead{display:flex;align-items:center;gap:10px;padding:14px 18px 4px}
+  .feedhead h2{font-size:15px}
+  .feedhead .hint{color:var(--muted2);font-size:12px}
+  .feedhead button{margin-left:auto}
+  .feed{flex:1;overflow-y:auto;padding:12px 18px 18px;display:flex;flex-direction:column;gap:9px;max-height:560px;min-height:300px}
+  .feed-empty{border:1.5px dashed #2c354b;border-radius:var(--radius);padding:26px;text-align:center;color:var(--muted2);font-size:13px;line-height:1.65}
+  .ev{display:flex;gap:10px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--muted2);border-radius:11px;padding:10px 13px;font-size:12.5px;line-height:1.5;animation:evIn .25s ease}
+  @keyframes evIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+  .ev .ic{font-size:15px;flex-shrink:0;margin-top:1px}
+  .ev b{color:var(--text);font-weight:700}
+  .ev .sub{color:var(--muted);display:block;font-size:12px;word-break:break-word}
+  .ev .code{font-family:ui-monospace,Consolas,monospace;color:#a5b4fc;font-size:12px}
+  .ev .time{margin-left:auto;color:var(--muted2);font-size:11px;font-family:ui-monospace,Consolas,monospace;flex-shrink:0}
+  .ev.ok{border-left-color:var(--green)} .ev.ok .ic{color:var(--green)}
+  .ev.run{border-left-color:var(--cyan)} .ev.run .ic{color:var(--cyan)}
+  .ev.warn{border-left-color:var(--amber)} .ev.warn .ic{color:var(--amber)}
+  .ev.bad{border-left-color:var(--red)} .ev.bad .ic{color:var(--red)}
+  .ev.info{border-left-color:var(--violet)} .ev.info .ic{color:var(--violet2)}
+
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius);padding:13px 15px;margin:14px 18px 0}
+  .card:first-child{margin-top:16px}
+  .card h3{font-size:13px;font-weight:800;margin-bottom:9px;display:flex;align-items:center;gap:8px}
+  .card h3 .right{margin-left:auto;font-size:11px;font-weight:600;color:var(--muted)}
+  .seg{display:flex;background:#0d1119;border:1px solid var(--line);border-radius:11px;padding:4px;gap:4px;flex-wrap:wrap}
+  .seg button{flex:1;background:transparent;border:0;color:var(--muted);border-radius:8px;padding:9px 8px;font-size:12.5px;font-weight:700;min-width:100px;transition:.15s}
+  .seg button.active{background:var(--violet);color:#fff}
+  .seg button:hover:not(.active){color:var(--text)}
+  .auto-meta{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:10px;align-items:center}
+  .auto-meta b{color:var(--text)}
+  .pillbtn{background:#0d1119;border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:7px 13px;font-size:12px;font-weight:700}
+  .pillbtn:hover{color:var(--text)}
+  .pillbtn.stop{border-color:#7f1d1d;color:#fca5a5}
+  .pillbtn.primary{background:var(--violet);border-color:var(--violet);color:#fff}
+  .numinput{width:64px;background:#0d1119;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:7px 9px;font-size:12px}
+  .note{font-size:11.5px;color:var(--muted2);line-height:1.55;margin-top:9px}
+
+  .approval{margin:14px 18px 0;background:#2a2110;border:1px solid #6b5216;border-radius:var(--radius);padding:14px 16px}
+  .approval h3{font-size:13.5px;color:var(--amber);margin-bottom:4px}
+  .approval p{font-size:12.5px;color:#d8c690;line-height:1.55}
+  .approval code{display:block;background:#171106;border-radius:9px;padding:11px 13px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:#fde68a;margin:9px 0;white-space:pre-wrap;word-break:break-word;max-height:170px;overflow:auto}
+  .approval .row{display:flex;gap:9px;margin-top:4px;flex-wrap:wrap}
+  .btn-ok{background:var(--green);color:#052e1b;border:0;border-radius:9px;padding:10px 20px;font-weight:800;font-size:13px}
+  .btn-no{background:transparent;color:#fca5a5;border:1px solid #7f1d1d;border-radius:9px;padding:10px 18px;font-weight:700;font-size:13px}
+  .dangerbadge{display:inline-block;font-size:11px;font-weight:800;border-radius:999px;padding:2px 10px;margin-left:8px;vertical-align:2px}
+  .dangerbadge.hard{background:#450a0a;color:#fca5a5;border:1px solid #7f1d1d}
+  .dangerbadge.soft{background:#422006;color:#fcd34d;border:1px solid #92400e}
+  .dangerbadge.none{background:#052e1b;color:#6ee7b7;border:1px solid #065f46}
+
+  .term{background:#0a0c11;border-radius:10px;padding:12px 14px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.65;color:#c9d4e8;height:168px;overflow-y:auto;white-space:pre-wrap;word-break:break-word}
+  .term .dim{color:#5d6678}.term .ok{color:#4ade80}.term .bad{color:#f87171}.term .cmd{color:#7dd3fc}.term .wait{color:#fbbf24}
+  .termrow{display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap}
+  .termrow .prompt{font-family:ui-monospace,Consolas,monospace;color:var(--green);font-weight:700;font-size:14px}
+  .termrow input[type=text], .termrow select, .blockform textarea, .blockform input[type=text]{
+    background:#0d1119;border:1px solid var(--line);border-radius:9px;color:var(--text);padding:10px 12px;font-size:13px;outline:none}
+  .termrow input[type=text]{flex:1;min-width:140px;font-family:ui-monospace,Consolas,monospace}
+  .termrow select{font-size:12.5px}
+  .termrow input:focus,.termrow select:focus,.blockform textarea:focus,.blockform input:focus{border-color:var(--violet)}
+  .runbtn{background:var(--violet);color:#fff;border:0;border-radius:9px;padding:10px 17px;font-weight:800;font-size:13px;white-space:nowrap}
+  .runbtn:disabled{opacity:.5;cursor:wait}
+  .blockform textarea{width:100%;height:96px;resize:vertical;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.55}
+  .blockform .row{display:flex;gap:8px;margin-top:9px;flex-wrap:wrap;align-items:center}
+  .blockform .row input[type=text]{flex:1;min-width:110px;font-size:12.5px;padding:9px 11px}
+  .check{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);cursor:pointer;user-select:none}
+  .check input{accent-color:var(--violet);width:15px;height:15px;cursor:pointer}
+  .side-foot{padding:14px 18px 18px;color:var(--muted2);font-size:11.5px;line-height:1.6;margin-top:auto}
+  .side-foot code{color:var(--muted);font-family:ui-monospace,Consolas,monospace}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="topbar">
+    <div class="logo">&gt;_</div>
+    <div>
+      <h1>TerminalBridge <span>— приложение</span></h1>
+      <div class="sub">Лента команд и результатов · автопилот-движок · терминал · powered by Marusya</div>
+    </div>
+    <div class="pills">
+      <span class="pill" id="serverPill"><i></i><span id="serverPillText">сервер: проверка…</span></span>
+      <span class="pill" id="ssePill"><i></i><span id="ssePillText">SSE: подключение…</span></span>
+    </div>
+  </header>
+
+  <main class="window">
+    <div class="layout">
+      <!-- ===== ЛЕНТА ===== -->
+      <section class="mainfeed">
+        <ol class="statebar" id="statebar">
+          <li data-state="streaming" data-n="1">Генерация ИИ</li>
+          <li data-state="parsing" data-n="2">Блок найден</li>
+          <li data-state="waiting" data-n="3">Подтверждение</li>
+          <li data-state="executing" data-n="4">Выполнение</li>
+          <li data-state="inserting" data-n="5">Результат в чат</li>
+        </ol>
+        <div class="feedhead">
+          <h2>Лента</h2>
+          <span class="hint">история из SQLite + live-события движка</span>
+          <button class="pillbtn" id="refreshBtn" type="button">↻ Обновить</button>
+        </div>
+        <div class="feed" id="feed">
+          <div class="feed-empty" id="feedEmpty">Загружаю историю…<br>Сюда будут падать блоки из веб-чатов, команды терминала, подтверждения и результаты.</div>
+        </div>
+      </section>
+
+      <!-- ===== БОКОВАЯ ПАНЕЛЬ ===== -->
+      <aside class="side">
+        <div class="approval hidden" id="approvalCard">
+          <h3>⏸ Нужно подтверждение<span class="dangerbadge" id="approvalDanger">hard</span></h3>
+          <p id="approvalText">Движок ждёт твоего решения. До подтверждения команда не выполняется.</p>
+          <code id="approvalCmd"></code>
+          <div class="row">
+            <button class="btn-ok" id="approveBtn" type="button">▶ Выполнить</button>
+            <button class="btn-no" id="rejectBtn" type="button">✕ Отмена</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>🤖 Автопилот <span class="right">один автомат на сервере</span></h3>
+          <div class="seg" id="modeSeg">
+            <button type="button" data-mode="manual">✋ Ручной</button>
+            <button type="button" data-mode="confirm" class="active">🛡 Авто + опасные — спросить</button>
+            <button type="button" data-mode="full">🚀 Полный авто</button>
+          </div>
+          <div class="auto-meta">
+            <span>шаги: <b id="stepCount">0 / 10</b></span>
+            <span>активных: <b id="activeCount">0</b></span>
+            <span>готово: <b id="doneCount">0</b></span>
+            <label>лимит <input class="numinput" id="maxStepsInput" type="number" min="1" max="1000" value="10"></label>
+            <button class="pillbtn" id="applyStepsBtn" type="button">Применить</button>
+          </div>
+          <div class="auto-meta">
+            <button class="pillbtn" id="pauseBtn" type="button">⏸ Пауза</button>
+            <button class="pillbtn stop" id="stopBtn" type="button">⏹ Стоп</button>
+            <span class="note" style="margin:0">hard-опасность не запускается автоматически ни в одном режиме.</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>⌨ Терминал <span class="right" id="termCwd">cwd: —</span></h3>
+          <div class="term" id="termOut"><span class="dim">Готово к работе. Команда выполняется на локальном server.py
+через тот же движок: с политикой безопасности и записью в ленту.</span></div>
+          <form class="termrow" id="manualForm">
+            <span class="prompt">$</span>
+            <input id="manualInput" type="text" placeholder="команда, Enter — выполнить" autocomplete="off" spellcheck="false">
+            <select id="manualRunner" title="Среда">
+              <option value="shell">shell</option>
+              <option value="python">python</option>
+              <option value="node">node</option>
+              <option value="powershell">powershell</option>
+            </select>
+            <button class="runbtn" id="manualRunBtn" type="submit">▶</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>🧩 Вставить execute-блок <span class="right">проверка движка без веб-чата</span></h3>
+          <div class="blockform">
+            <textarea id="blockInput" spellcheck="false" placeholder="```execute
+git status --short
+```"></textarea>
+            <div class="row">
+              <input id="blockSite" type="text" placeholder="сайт/источник (напр. deepseek)">
+              <label class="check"><input type="checkbox" id="blockAsExtension"> как блок из веб-чата (режимы автопилота)</label>
+              <button class="runbtn" id="blockRunBtn" type="button">Отправить</button>
+            </div>
+            <p class="note">Язык ограждения (execute-python / execute-js / execute-pwsh / execute-mcp) подберёт раннер; для голого shell сервер сам сниффит python/powershell/node по первой строке.</p>
+          </div>
+        </div>
+
+        <p class="side-foot">Приложение обслуживает <code>server.py</code> · API: <code>/app/block</code>, <code>/app/jobs/&lt;id&gt;</code>, <code>/app/events</code> (SSE) · журнал: <code>~/.terminal-bridge/app.db</code></p>
+      </aside>
+    </div>
+  </main>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var TOKEN = /*__AX_TOKEN__*/"";
+  var $ = function(id){ return document.getElementById(id); };
+  var feed = $("feed"), term = $("termOut");
+  var renderedIds = {};
+  var currentState = null;
+  var TERMINAL = {done:1, skipped:1, blocked:1, error:1};
+
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+  function pad(n){ return ("0"+n).slice(-2); }
+  function fmtTime(ts){
+    if(!ts) return "";
+    var d = new Date(ts*1000);
+    return pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());
+  }
+  function el(tag, cls, text){
+    var e = document.createElement(tag);
+    if(cls) e.className = cls;
+    if(text != null) e.textContent = text;
+    return e;
+  }
+
+  async function api(path, opts){
+    opts = opts || {};
+    var headers = {};
+    if(TOKEN) headers["X-Auth-Token"] = TOKEN;
+    if(opts.body) headers["Content-Type"] = "application/json";
+    var res = await fetch(path, {
+      method: opts.method || (opts.body ? "POST" : "GET"),
+      headers: headers,
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    });
+    var data = await res.json().catch(function(){ return {}; });
+    if(!res.ok && !data.ok) throw new Error(data.error || ("HTTP " + res.status));
+    return data;
+  }
+
+  /* ---------------- лента ---------------- */
+  var KIND_UI = {
+    job_queued:      ["info",  "▸"],
+    job_duplicate:   ["warn",  "⧉"],
+    waiting_approval:["warn",  "⏸"],
+    approval_granted:["ok",    "✓"],
+    executing:       ["run",   "▶"],
+    job_finished:    ["ok",    "✓"],
+    mode_changed:    ["info",  "🤖"],
+    paused:          ["warn",  "⏸"],
+    resumed:         ["ok",    "▶"],
+    stopped:         ["bad",   "⏹"]
+  };
+  function kindUi(ev){
+    var k = ev.kind || "";
+    if(k === "job_finished"){
+      if(ev.status === "done") return ["ok","✓"];
+      if(ev.status === "blocked") return ["bad","⛔"];
+      if(ev.status === "error") return ["bad","✕"];
+      return ["warn","↷"];
+    }
+    return KIND_UI[k] || ["info","•"];
+  }
+  function renderEvent(ev){
+    if(ev.id != null){
+      if(renderedIds[ev.id]) return;
+      renderedIds[ev.id] = 1;
+    }
+    var empty = $("feedEmpty"); if(empty) empty.remove();
+    var ui = kindUi(ev);
+    var row = el("div", "ev " + ui[0]);
+    row.appendChild(el("span", "ic", ui[1]));
+    var body = el("div");
+    var title = ev.message || ev.kind || "событие";
+    var b = el("b", null, title);
+    body.appendChild(b);
+    if(ev.code){
+      var codeLine = String(ev.code).split("\n")[0];
+      if(codeLine && codeLine !== title){
+        var sub = el("span", "sub");
+        sub.appendChild(el("span", "code", codeLine.slice(0, 160)));
+        var meta = [];
+        if(ev.site) meta.push("сайт: " + ev.site);
+        if(ev.runner) meta.push(ev.runner);
+        if(ev.status) meta.push(ev.status);
+        if(meta.length) sub.appendChild(document.createTextNode(" · " + meta.join(" · ")));
+        body.appendChild(sub);
+      }
+    } else if(ev.status){
+      body.appendChild(el("span", "sub", ev.status));
+    }
+    row.appendChild(body);
+    row.appendChild(el("span", "time", fmtTime(ev.ts)));
+    feed.appendChild(row);
+    feed.scrollTop = feed.scrollHeight;
+  }
+  function clearFeed(){
+    feed.innerHTML = "";
+    renderedIds = {};
+  }
+
+  /* ---------------- состояние / шапка ---------------- */
+  function setStateBar(name){
+    var order = ["streaming","parsing","waiting","executing","inserting"];
+    var idx = order.indexOf(name);
+    $("statebar").querySelectorAll("li").forEach(function(li, i){
+      var s = li.getAttribute("data-state");
+      li.classList.toggle("active", s === name);
+      li.classList.toggle("done", name === "done" ? true : i < idx);
+    });
+  }
+  function renderState(st){
+    currentState = st;
+    if(!st) return;
+    $("modeSeg").querySelectorAll("button").forEach(function(b){
+      b.classList.toggle("active", b.getAttribute("data-mode") === st.mode);
+    });
+    $("stepCount").textContent = (st.steps || 0) + " / " + (st.max_steps || 10);
+    $("maxStepsInput").value = st.max_steps || 10;
+    $("activeCount").textContent = st.active || 0;
+    $("doneCount").textContent = (st.counters && st.counters.done) || 0;
+    $("pauseBtn").textContent = st.paused ? "▶ Продолжить" : "⏸ Пауза";
+    if(st.waiting){
+      setStateBar("waiting");
+      var card = $("approvalCard");
+      card.classList.remove("hidden");
+      $("approvalCmd").textContent = st.waiting.code || "";
+      var badge = $("approvalDanger");
+      var dg = st.waiting.danger || "none";
+      badge.textContent = "danger: " + dg;
+      badge.className = "dangerbadge " + dg;
+      $("approvalText").textContent =
+        "Джоб " + st.waiting.id + " (" + (st.waiting.runner || "shell") +
+        (st.waiting.site ? ", " + st.waiting.site : "") +
+        ") ждёт подтверждения. До клика команда не выполняется.";
+      card.setAttribute("data-job", st.waiting.id);
+    } else {
+      $("approvalCard").classList.add("hidden");
+      $("approvalCard").removeAttribute("data-job");
+      if(st.executing) setStateBar("executing");
+      else if(st.active > 0) setStateBar("parsing");
+      else setStateBar("done");
+    }
+  }
+  async function loadState(){
+    try{
+      var d = await api("/app/state");
+      renderState(d.state);
+      return d.state;
+    }catch(e){ return null; }
+  }
+  async function loadHistory(){
+    try{
+      var d = await api("/app/history?limit=80");
+      clearFeed();
+      (d.events || []).forEach(renderEvent);
+      if(feed.children.length === 0){
+        feed.appendChild(el("div", "feed-empty", "Пока пусто. Запусти команду в терминале справа или вставь execute-блок."));
+      }
+    }catch(e){
+      var empty = $("feedEmpty");
+      if(empty) empty.textContent = "История недоступна: " + e.message;
+    }
+  }
+  async function loadPing(){
+    try{
+      var d = await api("/ping");
+      var pill = $("serverPill");
+      pill.classList.add("on");
+      $("serverPillText").textContent = "server.py " + (d.version || "") + " · " + (d.platform || "");
+      $("termCwd").textContent = "cwd: " + (d.cwd || "—");
+    }catch(e){
+      $("serverPillText").textContent = "сервер недоступен";
+    }
+  }
+
+  /* ---------------- SSE ---------------- */
+  function connectSSE(){
+    var pill = $("ssePill");
+    try{
+      var es = new EventSource("/app/events?token=" + encodeURIComponent(TOKEN));
+    }catch(e){
+      pill.classList.add("warn");
+      $("ssePillText").textContent = "SSE недоступен";
+      return;
+    }
+    es.addEventListener("open", function(){
+      pill.classList.add("on"); pill.classList.remove("warn");
+      $("ssePillText").textContent = "SSE · live";
+    });
+    es.addEventListener("error", function(){
+      pill.classList.remove("on"); pill.classList.add("warn");
+      $("ssePillText").textContent = "SSE · переподключение…";
+    });
+    var kinds = ["job_queued","job_duplicate","waiting_approval","approval_granted","executing","job_finished","mode_changed","paused","resumed","stopped"];
+    kinds.forEach(function(kind){
+      es.addEventListener(kind, function(e){
+        try{ renderEvent(JSON.parse(e.data)); }catch(_){}
+        loadState();
+      });
+    });
+    es.addEventListener("state", function(e){
+      try{ renderState(JSON.parse(e.data)); }catch(_){}
+    });
+  }
+
+  /* ---------------- терминал ---------------- */
+  function termLine(text, cls){
+    var empty = term.querySelector(".dim");
+    if(empty && term.textContent.indexOf("Готово к работе") > -1) term.innerHTML = "";
+    var d = el("div", cls || null, text);
+    term.appendChild(d);
+    term.scrollTop = term.scrollHeight;
+  }
+  async function pollJob(jobId, echoCmd){
+    var waitedNote = false;
+    for(var i=0; i<300; i++){
+      await sleep(500);
+      var job;
+      try{ job = (await api("/app/jobs/" + encodeURIComponent(jobId))).job; }
+      catch(e){ continue; }
+      if(!job) continue;
+      if(job.status === "waiting_approval" && !waitedNote){
+        termLine("⏸ движок ждёт подтверждения — карточка выше (команда: " + jobId + ")", "wait");
+        waitedNote = true;
+      }
+      if(TERMINAL[job.status]){
+        var r = job.result || {};
+        if(r.stdout) termLine(String(r.stdout).replace(/\n$/, ""));
+        if(r.stderr) termLine(String(r.stderr).replace(/\n$/, ""), "bad");
+        if(job.status === "done") termLine("✓ exit=" + (r.exit_code != null ? r.exit_code : 0) + " · " + jobId, "ok");
+        else termLine("■ " + job.status + (job.reason ? " · " + job.reason : "") +
+                      (r.error ? " · " + r.error : "") + " · " + jobId,
+                      job.status === "blocked" || job.status === "error" ? "bad" : "wait");
+        loadState();
+        return job;
+      }
+    }
+    termLine("…долго ждём " + jobId + " (прервано со стороны страницы)", "wait");
+    return null;
+  }
+  async function submitBlock(payload, echoCmd){
+    termLine("$ " + echoCmd, "cmd");
+    try{
+      var d = await api("/app/block", {body: payload});
+      termLine("▸ принято: " + d.job.id + " · danger=" + (d.job.danger || "none") +
+               (d.job.sniffed ? " · снифф → " + d.job.runner : ""), "dim");
+      loadState();
+      return pollJob(d.job.id, echoCmd);
+    }catch(e){
+      termLine("✕ " + e.message, "bad");
+      return null;
+    }
+  }
+
+  $("manualForm").addEventListener("submit", async function(e){
+    e.preventDefault();
+    var cmd = $("manualInput").value.trim();
+    if(!cmd) return;
+    $("manualInput").value = "";
+    var btn = $("manualRunBtn"); btn.disabled = true;
+    await submitBlock({code: cmd, runner: $("manualRunner").value, source: "app", site: "app-terminal"}, cmd);
+    btn.disabled = false;
+    $("manualInput").focus();
+  });
+
+  function parsePastedBlock(text){
+    var t = String(text || "").trim();
+    var runner = "shell";
+    var m = t.match(/^```([^\s`]*)\s*\n([\s\S]*?)\n?```$/);
+    if(m){
+      var lang = (m[1] || "").toLowerCase();
+      t = m[2];
+      if(/python/.test(lang)) runner = "python";
+      else if(/node|js/.test(lang)) runner = "node";
+      else if(/pwsh|powershell/.test(lang)) runner = "powershell";
+      else if(/mcp/.test(lang)) runner = "mcp";
+    }
+    t = t.replace(/^(#!\/usr\/bin\/env\s+|#!|\/\/|#)\s*(?:execut(?:e|ion)?|exec)(?:[-:][a-z0-9_-]+)?\s*$/i, "");
+    return {code: t.trim(), runner: runner};
+  }
+  $("blockRunBtn").addEventListener("click", async function(){
+    var parsed = parsePastedBlock($("blockInput").value);
+    if(!parsed.code){ termLine("✕ пустой блок", "bad"); return; }
+    var asExt = $("blockAsExtension").checked;
+    var btn = $("blockRunBtn"); btn.disabled = true;
+    await submitBlock({
+      code: parsed.code,
+      runner: parsed.runner,
+      source: asExt ? "extension" : "app",
+      site: $("blockSite").value.trim() || (asExt ? "webchat" : "app-paste")
+    }, parsed.code.split("\n")[0]);
+    btn.disabled = false;
+  });
+
+  /* ---------------- управление ---------------- */
+  $("modeSeg").querySelectorAll("button").forEach(function(b){
+    b.addEventListener("click", async function(){
+      try{
+        var d = await api("/app/mode", {body: {mode: b.getAttribute("data-mode")}});
+        renderState(d.state);
+      }catch(e){ termLine("✕ режим: " + e.message, "bad"); }
+    });
+  });
+  $("applyStepsBtn").addEventListener("click", async function(){
+    var v = parseInt($("maxStepsInput").value, 10);
+    if(!(v >= 1)) return;
+    try{
+      var mode = (currentState && currentState.mode) || "confirm";
+      var d = await api("/app/mode", {body: {mode: mode, max_steps: v}});
+      renderState(d.state);
+      termLine("лимит шагов автопилота: " + v, "dim");
+    }catch(e){ termLine("✕ лимит: " + e.message, "bad"); }
+  });
+  $("pauseBtn").addEventListener("click", async function(){
+    var paused = !(currentState && currentState.paused);
+    try{
+      var d = await api("/app/pause", {body: {paused: paused}});
+      renderState(d.state);
+    }catch(e){ termLine("✕ пауза: " + e.message, "bad"); }
+  });
+  $("stopBtn").addEventListener("click", async function(){
+    if(!confirm("Остановить автопилот? Очередь будет отменена, текущий процесс прерван.")) return;
+    try{
+      var d = await api("/app/stop", {body: {}});
+      termLine("■ стоп: отменено в очереди " + d.result.cancelled + (d.result.aborted ? ", текущий процесс прерван" : ""), "wait");
+      loadState();
+    }catch(e){ termLine("✕ стоп: " + e.message, "bad"); }
+  });
+  async function decide(approved){
+    var jobId = $("approvalCard").getAttribute("data-job");
+    if(!jobId) return;
+    try{
+      await api("/app/approve", {body: {job_id: jobId, approved: approved}});
+    }catch(e){
+      termLine("✕ подтверждение: " + e.message, "bad");
+    }
+    loadState();
+  }
+  $("approveBtn").addEventListener("click", function(){ decide(true); });
+  $("rejectBtn").addEventListener("click", function(){ decide(false); });
+  $("refreshBtn").addEventListener("click", async function(){
+    await loadHistory();
+    await loadState();
+  });
+
+  /* ---------------- старт ---------------- */
+  loadPing();
+  loadState();
+  loadHistory();
+  connectSSE();
+  setInterval(loadState, 5000);
+})();
+</script>
+</body>
+</html>
