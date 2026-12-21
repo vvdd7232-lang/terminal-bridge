@@ -107,6 +107,31 @@ function msgsFrom(html, host) {
   check('остался настоящий ответ', msgs[0] && msgs[0].text, 'настоящий ответ');
 }
 {
+  // Arena: новые ходы находятся первыми в ol.flex-col-reverse; .prose есть
+  // и у user, и у assistant, а роль задаётся justify-end на контейнере хода.
+  const msgs = msgsFrom(
+    '<ol class="flex flex-col-reverse">' +
+      '<div class="mx-auto max-w-[800px]"><div class="prose">Ответ ИИ<pre><code>ver &amp; cd</code></pre>' +
+        '<div class="ax-exec-panel">EXECUTE Выполнить</div></div></div>' +
+      '<div class="mx-auto max-w-[800px] justify-end"><div class="prose">мой вопрос</div></div>' +
+    '</ol>',
+    'arena.ai');
+  check('Arena: зеркалятся user и assistant из .prose', msgs.map((m) => m.role).join(','), 'user,assistant');
+  check('Arena: выдача развёрнута в хронологический порядок', msgs.map((m) => m.text).join('|'), 'мой вопрос|Ответ ИИver & cd');
+  check('Arena: панель расширения не попадает в зеркало', msgs[1] && msgs[1].text.includes('EXECUTE'), false);
+  check('Arena: adapter знает reverse-порядок', sites.adapterForHost('arena.ai').messageOrder, 'reverse');
+  // При добавлении нового хода первым в DOM старые порядковые mirror_id не меняются.
+  const next = msgsFrom(
+    '<ol class="flex flex-col-reverse">' +
+      '<div class="mx-auto"><div class="prose">Новый ответ</div></div>' +
+      '<div class="mx-auto max-w-[800px]"><div class="prose">Ответ ИИ<pre><code>ver &amp; cd</code></pre></div></div>' +
+      '<div class="mx-auto max-w-[800px] justify-end"><div class="prose">мой вопрос</div></div>' +
+    '</ol>',
+    'arena.ai');
+  check('Arena: старый user mirror_id стабилен при prepend', next[0] && next[0].mirror_id, msgs[0] && msgs[0].mirror_id);
+  check('Arena: старый assistant mirror_id стабилен при prepend', next[1] && next[1].mirror_id, msgs[1] && msgs[1].mirror_id);
+}
+{
   const msgs = msgsFrom('<div class="markdown">да</div><div class="markdown">да</div>', 'gemini.google.com');
   check('одинаковые начала: разные mirror_id', msgs.length === 2 && msgs[0].mirror_id !== msgs[1].mirror_id, true);
 }

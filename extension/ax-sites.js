@@ -40,6 +40,10 @@
       // каждый сайт уточняются по HTML-фикстурам (см. docs/PLAN-app.md).
       userSelectors: messages.user || [],
       assistantSelectors: messages.assistant || [],
+      // Некоторые сайты (например Arena) держат новые реплики первыми в DOM
+      // из-за flex-col-reverse. После разворота такой список становится
+      // хронологическим, а порядковые mirror_id остаются стабильными.
+      messageOrder: messages.order || 'document',
       // Поле ввода и кнопка отправки: сообщение из НАШЕГО чата уходит во
       // вкладку веб-чата без рук пользователя (findComposer/findSendButton).
       composerSelectors: io.composer || [],
@@ -80,7 +84,24 @@
     site('claude', 'Claude', ['claude.ai'], [
       'button[aria-label*="Stop response" i]',
     ]),
-    site('arena', 'Arena', ['arena.ai', 'lmarena.ai'], []),
+    site('arena', 'Arena', ['arena.ai', 'lmarena.ai'], [], {
+      // Arena (Next.js/Tailwind) складывает ходы в ol.flex-col-reverse:
+      // каждый ход — div.mx-auto с телом div.prose. Ход пользователя
+      // помечен justify-end, ответ модели — нет. В DOM новые ходы идут
+      // первыми, поэтому extractMessages разворачивает их перед отправкой.
+      user: [
+        'ol.flex-col-reverse > div[class*="mx-auto"][class*="justify-end"] .prose',
+        'div[class*="mx-auto"][class*="justify-end"] .prose',
+      ],
+      assistant: [
+        'ol.flex-col-reverse > div[class*="mx-auto"]:not([class*="justify-end"]) .prose',
+        'div[class*="mx-auto"]:not([class*="justify-end"]) .prose',
+      ],
+      order: 'reverse',
+    }, {
+      composer: ['textarea[name="message"]'],
+      send: ['button[aria-label*="Send message" i]'],
+    }),
     site('gigachat', 'GigaChat', ['giga.chat'], [
       'button[aria-label*="Остановить генерацию" i]',
     ]),
@@ -110,6 +131,7 @@
       stopSelectors: GENERIC_STOP_SELECTORS.slice(),
       userSelectors: [],
       assistantSelectors: [],
+      messageOrder: 'document',
       composerSelectors: [],
       sendSelectors: [],
     };
@@ -128,6 +150,7 @@
             stopSelectors: s.stopSelectors.slice(),
             userSelectors: (s.userSelectors || []).slice(),
             assistantSelectors: (s.assistantSelectors || []).slice(),
+            messageOrder: s.messageOrder || 'document',
             composerSelectors: (s.composerSelectors || []).slice(),
             sendSelectors: (s.sendSelectors || []).slice(),
           };
@@ -174,7 +197,15 @@
    * ------------------------------------------------------------------ */
   function messageText(el) {
     if (!el) return '';
-    const raw = (el.innerText != null ? el.innerText : el.textContent) || '';
+    // Панель TerminalBridge может оказаться внутри .prose (Arena оборачивает
+    // ответ целиком). Не отправляем обратно в приложение кнопки/метаданные
+    // нашего UI вместе с текстом модели.
+    let target = el;
+    try {
+      target = el.cloneNode(true);
+      target.querySelectorAll('.ax-exec-panel, .ax-panel-host, .ax-panel, [data-ax-panel], #ax-server-dot').forEach((node) => node.remove());
+    } catch (e) { /* в старых DOM оставляем исходный элемент */ }
+    const raw = (target.innerText != null ? target.innerText : target.textContent) || '';
     return String(raw)
       .replace(/[\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/g, ' ')
       .replace(/\n{3,}/g, '\n\n')
@@ -254,6 +285,10 @@
       } catch (e) { /* ignore */ }
       return 0;
     });
+    // Arena renders its turn list with flex-col-reverse and therefore keeps
+    // the newest turn first in DOM order. Return the feed chronologically;
+    // this also makes role counters stable when a new turn is prepended.
+    if (adapter.messageOrder === 'reverse') accepted.reverse();
 
     const roleCounts = new Map();
     return accepted.map((m) => {
