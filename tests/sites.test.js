@@ -132,6 +132,17 @@ function msgsFrom(html, host) {
   check('Arena: старый assistant mirror_id стабилен при prepend', next[1] && next[1].mirror_id, msgs[1] && msgs[1].mirror_id);
 }
 {
+  const msgs = msgsFrom(
+    '<ol class="flex x-flex-col-reverse">' +
+      '<div role="region" aria-roledescription="carousel">' +
+        '<div aria-roledescription="slide"><div class="prose">Ответ из сравнения</div></div>' +
+      '</div>' +
+    '</ol>',
+    'arena.ai');
+  check('Arena: carousel без mx-auto тоже зеркалится', msgs.length, 1);
+  check('Arena: carousel считается ответом ассистента', msgs[0] && msgs[0].role, 'assistant');
+}
+{
   const msgs = msgsFrom('<div class="markdown">да</div><div class="markdown">да</div>', 'gemini.google.com');
   check('одинаковые начала: разные mirror_id', msgs.length === 2 && msgs[0].mirror_id !== msgs[1].mirror_id, true);
 }
@@ -178,6 +189,8 @@ checkTrue('ax-core isGenerationActive uses AXSites.findStopButton', /AXSites[\s\
 const contentJs = fs.readFileSync(path.join(__dirname, '..', 'extension', 'content.js'), 'utf8');
 checkTrue('content.js marks panels with blockHash fingerprint (data-ax-hash)',
   /blockHash/.test(contentJs) && /dataset\.axHash/.test(contentJs));
+checkTrue('content.js mirrors an already-open page without waiting 2 seconds',
+  /setTimeout\(\(\) => \{ try \{ mirrorScan\(\);/.test(contentJs));
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'extension', 'manifest.json'), 'utf8'));
 const scriptList = manifest.content_scripts[0].js;
 checkTrue('manifest loads ax-sites.js before ax-core.js',

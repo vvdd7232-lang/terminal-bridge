@@ -91,11 +91,17 @@
       // первыми, поэтому extractMessages разворачивает их перед отправкой.
       user: [
         'ol.flex-col-reverse > div[class*="mx-auto"][class*="justify-end"] .prose',
+        'ol[class*="flex-col-reverse"] > div[class*="mx-auto"][class*="justify-end"] .prose',
         'div[class*="mx-auto"][class*="justify-end"] .prose',
       ],
       assistant: [
         'ol.flex-col-reverse > div[class*="mx-auto"]:not([class*="justify-end"]) .prose',
+        'ol[class*="flex-col-reverse"] > div[class*="mx-auto"]:not([class*="justify-end"]) .prose',
         'div[class*="mx-auto"]:not([class*="justify-end"]) .prose',
+        // В режиме сравнения Arena ответ может быть в carousel-регионе,
+        // чьи элементы не имеют mx-auto. Берём первый slide, как делает
+        // сам интерфейс при продолжении с вариантом A.
+        '[role="region"][aria-roledescription="carousel"] [aria-roledescription="slide"] .prose',
       ],
       order: 'reverse',
     }, {

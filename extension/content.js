@@ -391,6 +391,10 @@ dot.textContent = 'exec: …';
     checkServer();
     AX.serverTimer = setInterval(checkServer, 30000);
     AX.scanTimer = setInterval(() => { try { scan(document); } catch (e) { /* ignore */ } }, 5000);
+    // Не ждём первый двухсекундный тик: после открытия/перезагрузки вкладки
+    // уже существующий ответ должен появиться в /app сразу. Интервал ниже
+    // остаётся для streaming и DOM-перерисовок.
+    setTimeout(() => { try { mirrorScan(); } catch (e) { /* ignore */ } }, 350);
     AX.mirrorTimer = setInterval(() => { try { mirrorScan(); } catch (e) { /* ignore */ } }, 2000);
     AX.outgoingTimer = setInterval(() => { try { outgoingScan(); } catch (e) { /* ignore */ } }, 3000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) checkServer(); });
