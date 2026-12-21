@@ -272,7 +272,7 @@ async function abortCommand({ runId }) {
   }
 }
 
-async function runCommand({ command, runner, timeout, cwd, runId }) {
+async function runCommand({ command, runner, timeout, cwd, runId, axSite }) {
   const s = await getSettings();
   const base = normUrl(s.serverUrl);
   const ctrl = new AbortController();
@@ -286,7 +286,9 @@ async function runCommand({ command, runner, timeout, cwd, runId }) {
     const res = await authFetch(base, '/run', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ command, runner, timeout: timeout || s.timeout, cwd, run_id: runId }),
+      // ax_source/ax_site: сервер зеркалит результат в приложение (/app),
+      // чтобы выполнение из вкладки веб-чата было видно в нашем чате.
+      body: JSON.stringify({ command, runner, timeout: timeout || s.timeout, cwd, run_id: runId, ax_source: 'extension', ax_site: axSite || '' }),
       signal: ctrl.signal
     });
     const data = await res.json().catch(() => ({}));
@@ -433,11 +435,20 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const resp = await smartPing(url);
         sendResponse(resp);
       } else if (msg.type === 'AX_RUN') {
-        const data = await runCommand(msg.payload || {});
+        let senderHost = '';
+        try {
+          const senderUrl = (_sender && _sender.tab && _sender.tab.url) || '';
+          senderHost = senderUrl ? new URL(senderUrl).hostname : '';
+        } catch (e) { /* ignore */ }
+        const data = await runCommand({ ...(msg.payload || {}), axSite: senderHost });
         sendResponse({ ok: true, result: data });
       } else if (msg.type === 'AX_ABORT') {
         const runId = msg.runId || (msg.payload && msg.payload.runId);
         sendResponse(await abortCommand({ runId }));
+      } else if (msg.type === 'AX_APP_MIRROR') {
+        // Зеркало сообщений веб-чата в приложение (content.js mirrorScan)
+        const data = await serverRequest('/app/mirror', { method: 'POST', body: msg.payload || {}, timeout: 10 });
+        sendResponse({ ok: true, result: data });
       } else if (msg.type === 'AX_APP_BLOCK') {
         // Приложение-компаньон: блок уходит серверному движку автопилота
         // (очередь/подтверждение/политика — там), панель потом поллит AX_APP_JOB.

@@ -1300,6 +1300,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({'ok': False, 'error': f'rate limit exceeded ({RATE_LIMIT}/min), retry in {wait_s:.1f}s'}, 429)
 
         result = execute(payload)
+        # Зеркало в приложение: выполнения из вкладки веб-чата (панель/палитра)
+        # появляются карточкой в нашем чате. Только для запросов расширения
+        # (ax_source ставит background) и никогда не ломаем ответ /run.
+        if isinstance(payload, dict) and payload.get('ax_source'):
+            try:
+                APP_ENGINE.record_execution(payload, result)
+            except Exception:
+                pass
         self._json(result, 200 if result.get('ok') else 400)
 
     # ---------- Приложение-компаньон (/app/*) ----------
@@ -1309,6 +1317,17 @@ class Handler(BaseHTTPRequestHandler):
         payload, err = self._read_body_json()
         if err is not None:
             return self._json(err[0], err[1])
+        if req_path == '/app/mirror':
+            # Зеркало из вкладки веб-чата: расширение шлёт сообщения DeepSeek/
+            # ChatGPT сюда, движок кладёт их в ленту приложения (дедуп стрима
+            # по mirror_id+хэшу текста — повторные отправки не плодят события).
+            try:
+                res = APP_ENGINE.mirror_message(
+                    payload.get('site'), payload.get('role'), payload.get('text'),
+                    payload.get('mirror_id'), payload.get('streaming'))
+            except ValueError as e:
+                return self._json({'ok': False, 'error': str(e)}, 400)
+            return self._json({'ok': True, 'result': res})
         if req_path == '/app/block':
             ok_rate, wait_s = _check_rate()
             if not ok_rate:

@@ -77,6 +77,40 @@ checkTrue('internal spaces matter', detector.blockHash('echo "a  b"', 'shell') !
 checkTrue('runner matters', detector.blockHash('x', 'shell') !== detector.blockHash('x', 'python'));
 checkTrue('format is 8 hex', /^[0-9a-f]{8}$/.test(detector.blockHash('ls -la', 'shell')));
 
+console.log('\nax-sites: extractMessages (зеркало в приложение)');
+function msgsFrom(html, host) {
+  const dom = new JSDOM('<!DOCTYPE html><body><main>' + html + '</main></body>', { url: 'https://' + host + '/' });
+  return sites.extractMessages(dom.window.document, host);
+}
+{
+  const msgs = msgsFrom(
+    '<div data-message-author-role="user">Привет</div>' +
+    '<div data-message-author-role="assistant"><div class="markdown">Ответ ИИ</div></div>',
+    'chatgpt.com');
+  check('chatgpt: 2 сообщения по role-атрибуту', msgs.length, 2);
+  check('chatgpt: роли user/assistant', msgs.map((m) => m.role).join(','), 'user,assistant');
+  check('chatgpt: тексты', msgs.map((m) => m.text).join('|'), 'Привет|Ответ ИИ');
+}
+{
+  const a = msgsFrom('<main><div class="ds-markdown">Готово, вот результат</div></main>', 'chat.deepseek.com');
+  check('deepseek: markdown = assistant', a.length === 1 && a[0].role, 'assistant');
+  // Стриминг: тот же префикс текста — тот же mirror_id, текст длиннее
+  const b = msgsFrom('<main><div class="ds-markdown">Готово, вот результат полностью</div></main>', 'chat.deepseek.com');
+  check('deepseek: mirror_id стабилен при стриминге', b[0] && b[0].mirror_id, a[0] && a[0].mirror_id);
+}
+{
+  const msgs = msgsFrom(
+    '<div class="ax-panel-host"><div class="markdown">кнопка расширения</div></div>' +
+    '<div class="markdown">настоящий ответ</div>',
+    'chatgpt.com');
+  check('свой UI расширения не зеркалится', msgs.length, 1);
+  check('остался настоящий ответ', msgs[0] && msgs[0].text, 'настоящий ответ');
+}
+{
+  const msgs = msgsFrom('<div class="markdown">да</div><div class="markdown">да</div>', 'gemini.google.com');
+  check('одинаковые начала: разные mirror_id', msgs.length === 2 && msgs[0].mirror_id !== msgs[1].mirror_id, true);
+}
+
 console.log('\nинтеграция: ax-core спрашивает адаптер');
 const coreJs = fs.readFileSync(path.join(__dirname, '..', 'extension', 'ax-core.js'), 'utf8');
 checkTrue('ax-core isGenerationActive uses AXSites.findStopButton', /AXSites[\s\S]{0,200}findStopButton/.test(coreJs));

@@ -105,6 +105,7 @@ class AutopilotEngine:
         self._counters = {'submitted': 0, 'duplicate': 0, 'done': 0,
                           'skipped': 0, 'blocked': 0, 'error': 0}
         self._subscribers = []
+        self._mirrors = {}       # mirror_id -> хэш последнего текста (дедуп стрима)
         self._worker = None
         if start_worker:
             self._worker = threading.Thread(target=self._worker_loop,
@@ -123,14 +124,14 @@ class AutopilotEngine:
             if q in self._subscribers:
                 self._subscribers.remove(q)
 
-    def _emit(self, kind, job=None, message='', extra=None):
+    def _emit(self, kind, job=None, message='', extra=None, code='', site=''):
         ev = {
             'kind': kind,
             'job_id': job['id'] if job else None,
-            'site': (job or {}).get('site', ''),
+            'site': site or (job or {}).get('site', ''),
             'runner': (job or {}).get('runner', ''),
             'status': (job or {}).get('status', ''),
-            'code': (job or {}).get('code', ''),
+            'code': code or (job or {}).get('code', ''),
             'message': message,
             'extra': extra or {},
         }
@@ -361,6 +362,72 @@ class AutopilotEngine:
         self._emit('stopped', None,
                    'автопилот остановлен: отменено в очереди %d%s' % (cancelled, ', текущий процесс прерван' if aborted else ''))
         return {'cancelled': cancelled, 'aborted': aborted, 'generation': gen}
+
+    # ------------------------------------------------------- зеркалирование
+    def mirror_message(self, site, role, text, mirror_id=None, streaming=False):
+        """Сообщение из вкладки веб-чата (DeepSeek и др.) в наш чат.
+
+        Расширение шлёт сюда текст по мере стриминга: один и тот же
+        mirror_id обновляет один баббл в приложении, а не плодит дубли.
+        Точный повтор текста дедупится по хэшу и событие не эмитится."""
+        role = str(role or 'assistant').strip().lower()
+        if role not in ('user', 'assistant', 'system'):
+            raise ValueError('unknown mirror role: %s' % role)
+        raw = str(text or '')
+        if not raw.strip():
+            raise ValueError('empty mirror text')
+        site = str(site or '').strip()
+        digest = policy.block_hash(raw, role)
+        mid = str(mirror_id or '').strip() or (
+            'srv-' + policy.block_hash(raw[:160], (site + '|' + role)))
+        with self._lock:
+            if self._mirrors.get(mid) == digest:
+                return {'mirror_id': mid, 'duplicate': True, 'changed': False}
+            self._mirrors[mid] = digest
+            while len(self._mirrors) > 500:
+                self._mirrors.pop(next(iter(self._mirrors)))
+        text_redacted = policy.redact_secrets(raw)[:4000]
+        ev = self._emit('mirror_message', None, message='', code=text_redacted,
+                        site=site,
+                        extra={'mirror_id': mid, 'role': role,
+                               'text': text_redacted, 'streaming': bool(streaming)})
+        return {'mirror_id': mid, 'duplicate': False, 'changed': True,
+                'event_id': ev.get('id')}
+
+    def record_execution(self, payload, result):
+        """Зеркалит выполнение из вкладки веб-чата (старый путь /run) в ленту
+        приложения: панель в DeepSeek выполнила команду — наш чат показывает
+        карточку результата. Вызывается только для payload с ax_source."""
+        if not isinstance(result, dict):
+            return None
+        payload = payload or {}
+        code = str(payload.get('command') or '')
+        if not code.strip():
+            return None
+        site = str(payload.get('ax_site') or payload.get('site') or '').strip()
+        if result.get('blocked'):
+            msg = 'заблокировано в веб-чате: %s' % (result.get('error') or 'blocked')
+        elif result.get('ok'):
+            msg = 'выполнено в веб-чате · exit=%s' % result.get('exit_code')
+        else:
+            msg = 'ошибка запуска в веб-чате: %s' % (result.get('error') or 'см. результат')
+        code_redacted = policy.redact_secrets(code)
+        extra = {
+            'site': site,
+            'runner': result.get('runner') or payload.get('runner') or 'shell',
+            'code': code_redacted,
+            'exit_code': result.get('exit_code'),
+            'duration_ms': result.get('duration_ms'),
+            'cwd': result.get('cwd'),
+            'ok': bool(result.get('ok')),
+            'executed': bool(result.get('executed')),
+            'blocked': bool(result.get('blocked')),
+            'stdout': str(result.get('stdout') or '')[:2000],
+            'stderr': str(result.get('stderr') or '')[:2000],
+            'error': str(result.get('error') or '')[:500],
+        }
+        return self._emit('execution_result', None, message=msg, extra=extra,
+                          code=code_redacted, site=site)
 
     # ---------------------------------------------------------------- worker
     def _needs_approval(self, job):

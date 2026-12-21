@@ -98,6 +98,8 @@
   .feed-empty{border:1.5px dashed var(--line2);border-radius:var(--radius);padding:30px 22px;text-align:center;color:var(--muted2);font-size:13.5px;line-height:1.7}
   .feed-empty b{color:var(--muted)}
 
+  .stream-cursor{color:var(--cyan);animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
   .user-msg{align-self:flex-end;max-width:78%;background:#33265e;color:#ece8ff;border-radius:18px;border-bottom-right-radius:6px;
     padding:12px 17px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word;animation:evIn .25s ease}
   .assistant-msg{align-self:flex-start;max-width:78%;background:var(--panel2);border:1px solid var(--line);color:var(--text);
@@ -345,6 +347,7 @@ git status --short
   var feed = $("feed"), feedInner = $("feedInner");
   var renderedIds = {};
   var jobCards = {};   // job_id -> {group, chip, meta, statusPill, footDanger, resultDone, approvalEl, site}
+  var mirrorBubbles = {}; // mirror_id -> {wrap, body, site} (зеркало из веб-чата)
   var currentState = null;
   var currentFilter = "all";
   var TERMINAL = {done:1, skipped:1, blocked:1, error:1};
@@ -385,10 +388,24 @@ git status --short
   }
 
   /* ---------------- карточки джобов ---------------- */
+  function siteKey(site){
+    var s = String(site || "").toLowerCase();
+    if(!s) return "";
+    if(s.indexOf("deepseek") > -1) return "deepseek";
+    if(s.indexOf("chatgpt") > -1 || s.indexOf("openai") > -1) return "chatgpt";
+    if(s.indexOf("claude") > -1) return "claude";
+    if(s.indexOf("arena") > -1 || s.indexOf("lmarena") > -1) return "arena";
+    if(s.indexOf("giga") > -1) return "gigachat";
+    if(s.indexOf("app") === 0) return "app";
+    return s;
+  }
+  function siteLabel(site){
+    var map = {deepseek:"DeepSeek", chatgpt:"ChatGPT", claude:"Claude", arena:"Arena", gigachat:"GigaChat", app:"Приложение"};
+    return map[siteKey(site)] || site || "Веб-чат";
+  }
   function matchesFilter(site){
     if(currentFilter === "all") return true;
-    if(currentFilter === "app") return site === "app-terminal" || site === "app" || site === "app-paste";
-    return site === currentFilter;
+    return siteKey(site) === currentFilter;
   }
   function applyFilterTo(group, site){
     group.classList.toggle("hidden", !matchesFilter(site || group.getAttribute("data-site") || ""));
@@ -559,12 +576,76 @@ git status --short
     mode_changed: "🤖 ", paused: "⏸ ", resumed: "▶ ", stopped: "⏹ ",
     approval_granted: "✓ "
   };
+  function upsertMirrorBubble(ev){
+    var ex = ev.extra || {};
+    var mid = ex.mirror_id || ("id-" + ev.id);
+    var role = ex.role || "assistant";
+    var text = ex.text || ev.code || "";
+    var rec = mirrorBubbles[mid];
+    if(!rec){
+      var empty = $("feedEmpty"); if(empty) empty.remove();
+      var wrap = el("div", role === "user" ? "user-msg" : "assistant-msg");
+      wrap.setAttribute("data-mirror-id", mid);
+      wrap.setAttribute("data-site", ev.site || "");
+      if(role === "assistant"){
+        var label = el("div", null, siteLabel(ev.site) + " · ИИ");
+        label.style.cssText = "font-size:11px;font-weight:800;color:var(--violet2);margin-bottom:4px";
+        wrap.appendChild(label);
+      }
+      var body = el("div");
+      wrap.appendChild(body);
+      feedInner.appendChild(wrap);
+      rec = {wrap: wrap, body: body, site: ev.site || ""};
+      mirrorBubbles[mid] = rec;
+    }
+    rec.body.textContent = text;
+    if(ex.streaming){
+      var cur = el("span", "stream-cursor", " ▍");
+      rec.body.appendChild(cur);
+    }
+    rec.site = ev.site || rec.site;
+    rec.wrap.setAttribute("data-site", rec.site);
+    applyFilterTo(rec.wrap, rec.site);
+    return rec;
+  }
+
+  function renderExecution(ev){
+    var ex = ev.extra || {};
+    var site = ex.site || ev.site || "";
+    var empty = $("feedEmpty"); if(empty) empty.remove();
+    var group = el("div", "jobgroup");
+    group.setAttribute("data-site", site);
+
+    var card = el("div", "toolcard");
+    var head = el("div", "toolcard-head");
+    head.appendChild(el("span", "toolchip", ex.runner === "mcp" ? "MCP · EXECUTE" : "EXECUTE"));
+    var metaTxt = [ex.runner || "", siteLabel(site), "веб-чат"].filter(Boolean).join(" · ");
+    head.appendChild(el("span", "toolmeta", metaTxt));
+    var pill = el("span", "statuspill queued", "выполнялось во вкладке чата");
+    head.appendChild(pill);
+    card.appendChild(head);
+    card.appendChild(el("pre", null, ex.code || ""));
+    group.appendChild(card);
+    feedInner.appendChild(group);
+    applyFilterTo(group, site);
+
+    var rec = {group: group, statusPill: pill, resultDone: false};
+    appendResultCard(rec, {
+      status: ex.blocked ? "blocked" : (ex.ok ? "done" : (ex.executed ? "error" : "skipped")),
+      extra: ex, message: ev.message || ""
+    });
+  }
+
   function renderEvent(ev){
     if(ev.id != null){
       if(renderedIds[ev.id]) return;
       renderedIds[ev.id] = 1;
     }
-    if(ev.job_id){
+    if(ev.kind === "mirror_message"){
+      upsertMirrorBubble(ev);
+    } else if(ev.kind === "execution_result"){
+      renderExecution(ev);
+    } else if(ev.job_id){
       var rec = ensureJobCard(ev);
       setDanger(rec, dangerFromMessage(ev.message));
       updateJobCard(rec, ev);
@@ -576,10 +657,12 @@ git status --short
     scrollFeed(false);
   }
 
-  function addUserBubble(text){
+  function addUserBubble(text, site){
     var empty = $("feedEmpty"); if(empty) empty.remove();
     var b = el("div", "user-msg", text);
+    b.setAttribute("data-site", site || "app-terminal");
     feedInner.appendChild(b);
+    applyFilterTo(b, site || "app-terminal");
     scrollFeed(true);
     return b;
   }
@@ -595,7 +678,7 @@ git status --short
     var counts = {};
     Object.keys(jobCards).forEach(function(jid){
       var site = jobCards[jid].site || "";
-      var key = (site === "app-terminal" || site === "app" || site === "app-paste") ? "app" : site;
+      var key = siteKey(site);
       if(key) counts[key] = (counts[key] || 0) + 1;
       counts.all = (counts.all || 0) + 1;
     });
@@ -653,6 +736,7 @@ git status --short
       feedInner.innerHTML = "";
       renderedIds = {};
       jobCards = {};
+      mirrorBubbles = {};
       (d.events || []).forEach(renderEvent);
       if(feedInner.children.length === 0){
         feedInner.appendChild(el("div", "feed-empty", "Пока пусто. Запусти команду внизу или вставь execute-блок — всё появится здесь карточками."));
@@ -874,7 +958,7 @@ git status --short
 
   /* ---------------- сессии / сайдбар ---------------- */
   function applyFilterAll(){
-    document.querySelectorAll(".jobgroup").forEach(function(g){
+    document.querySelectorAll(".jobgroup, [data-mirror-id], .user-msg").forEach(function(g){
       applyFilterTo(g, g.getAttribute("data-site") || "");
     });
   }

@@ -107,6 +107,45 @@
   }
   AX.scan = scan;
 
+  // ---------- зеркало в приложение ----------
+  // «Всё из веб-чата пишется в наш чат»: раз в 2 с извлекаем сообщения этой
+  // вкладки (ax-sites.extractMessages) и шлём изменившиеся в серверный
+  // движок — приложение рисует их пузырями в своей ленте по mirror_id.
+  // Повторы и неизменённый стриминг дедупятся хэшем текста на стороне
+  // content-script, точный повтор — ещё и на сервере.
+  const mirrorSent = new Map();
+  function mirrorScan() {
+    const sitesApi = (typeof window !== 'undefined' && window.AXSites) || null;
+    if (!sitesApi || typeof sitesApi.extractMessages !== 'function') return;
+    let msgs = [];
+    try { msgs = sitesApi.extractMessages(document, location.hostname); } catch (e) { return; }
+    if (!msgs.length) return;
+    let streamingNow = false;
+    try { streamingNow = typeof AX.isGenerationActive === 'function' && !!AX.isGenerationActive(); } catch (e) { /* ignore */ }
+    msgs.forEach((m, idx) => {
+      const text = String((m && m.text) || '').trim();
+      // Результат выполнения уже виден карточкой в приложении (execution_result)
+      if (!text || text.indexOf('[LOCAL EXEC RESULT]') === 0) return;
+      const h = (typeof D.blockHash === 'function')
+        ? D.blockHash(text, m.role)
+        : (text.length + '|' + text.slice(0, 120));
+      if (mirrorSent.get(m.mirror_id) === h) return;
+      mirrorSent.set(m.mirror_id, h);
+      while (mirrorSent.size > 300) mirrorSent.delete(mirrorSent.keys().next().value);
+      AX.safeSend({
+        type: 'AX_APP_MIRROR',
+        payload: {
+          site: location.hostname,
+          role: m.role,
+          text: text,
+          mirror_id: m.mirror_id,
+          streaming: !!(streamingNow && idx === msgs.length - 1 && m.role === 'assistant'),
+        },
+      }, () => {});
+    });
+  }
+  AX.mirrorScan = mirrorScan;
+
   // ---------- диагностика ----------
   function debugBlocks(verbose) {
     const pres = [...document.querySelectorAll('pre')];
@@ -282,6 +321,7 @@ dot.textContent = 'exec: …';
     checkServer();
     AX.serverTimer = setInterval(checkServer, 30000);
     AX.scanTimer = setInterval(() => { try { scan(document); } catch (e) { /* ignore */ } }, 5000);
+    AX.mirrorTimer = setInterval(() => { try { mirrorScan(); } catch (e) { /* ignore */ } }, 2000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) checkServer(); });
     setTimeout(() => scan(document), 1500);
     setTimeout(() => scan(document), 4000);

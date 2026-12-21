@@ -5,7 +5,7 @@
   "description": "Тесты detector (sniffRunner, detectRunner), вставки картинки (view) и автовставки/автоотправки (insert-send) для content-script",
   "main": "view-insert.test.js",
   "scripts": {
-    "test": "node sniff-runner.test.js && node detect-runner.test.js && node sites.test.js && node view-insert.test.js && node insert-send.test.js && node options-bindings.test.js && node panel-autopilot.test.js && node failure-explain.test.js && node ui-system.test.js && node features.test.js && node bridge.test.js && node mcp.test.js",
+    "test": "node sniff-runner.test.js && node detect-runner.test.js && node sites.test.js && node app-chat.test.js && node view-insert.test.js && node insert-send.test.js && node options-bindings.test.js && node panel-autopilot.test.js && node failure-explain.test.js && node ui-system.test.js && node features.test.js && node bridge.test.js && node mcp.test.js",
     "test:sniff": "node sniff-runner.test.js",
     "test:detect": "node detect-runner.test.js",
     "test:view": "node view-insert.test.js",

@@ -1055,6 +1055,33 @@ class TestAppEndpoints(unittest.TestCase):
         status, _ = self._req('POST', '/app/approve', {'job_id': 'job-999999', 'approved': True})
         self.assertEqual(status, 404)
 
+    def test_app_mirror_requires_token_and_dedupes(self):
+        payload = {'site': 'chat.deepseek.com', 'role': 'assistant',
+                   'text': 'Готово, ветка main', 'mirror_id': 'deepseek:assistant:abc:0'}
+        status, _ = self._req('POST', '/app/mirror', payload, token=None)
+        self.assertEqual(status, 401)
+        status, data = self._req('POST', '/app/mirror', payload)
+        self.assertEqual(status, 200)
+        self.assertFalse(data['result']['duplicate'])
+        status, data = self._req('POST', '/app/mirror', payload)
+        self.assertEqual(status, 200)
+        self.assertTrue(data['result']['duplicate'])
+        status, hist = self._req('GET', '/app/history?limit=30')
+        self.assertEqual(status, 200)
+        self.assertTrue(any(e.get('kind') == 'mirror_message' for e in hist['events']))
+
+    def test_run_with_ax_source_records_execution(self):
+        status, data = self._req('POST', '/run', {
+            'command': 'print(2+2)', 'runner': 'python',
+            'ax_source': 'extension', 'ax_site': 'chat.deepseek.com'})
+        self.assertEqual(status, 200)
+        self.assertTrue(data['ok'])
+        status, hist = self._req('GET', '/app/history?limit=30')
+        self.assertEqual(status, 200)
+        execs = [e for e in hist['events'] if e.get('kind') == 'execution_result']
+        self.assertTrue(execs, 'execution_result должен появиться в истории')
+        self.assertEqual(execs[-1]['site'], 'chat.deepseek.com')
+
     def test_app_events_sse_first_frame(self):
         import http.client
         conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)

@@ -287,6 +287,45 @@ class TestEngineGuards(EngineBase):
         self.assertNotIn('supersecret99', blob)
 
 
+class TestMirror(EngineBase):
+    def test_mirror_dedupe_and_streaming_update(self):
+        eng = self.make_engine()
+        r1 = eng.mirror_message('chat.deepseek.com', 'assistant', 'Привет', mirror_id='m1')
+        self.assertFalse(r1['duplicate'])
+        r2 = eng.mirror_message('chat.deepseek.com', 'assistant', 'Привет', mirror_id='m1')
+        self.assertTrue(r2['duplicate'])
+        r3 = eng.mirror_message('chat.deepseek.com', 'assistant', 'Привет, мир',
+                                mirror_id='m1', streaming=True)
+        self.assertFalse(r3['duplicate'])
+        self.assertTrue(r3['changed'])
+        kinds = [e['kind'] for e in self.store.list_events(20)]
+        self.assertEqual(kinds.count('mirror_message'), 2)  # дубль не эмитился
+
+    def test_mirror_validation(self):
+        eng = self.make_engine()
+        with self.assertRaises(ValueError):
+            eng.mirror_message('deepseek', 'assistant', '   ')
+        with self.assertRaises(ValueError):
+            eng.mirror_message('deepseek', 'robot', 'текст')
+
+    def test_record_execution(self):
+        eng = self.make_engine()
+        ev = eng.record_execution(
+            {'command': 'git status', 'runner': 'shell', 'ax_site': 'chat.deepseek.com'},
+            {'ok': True, 'executed': True, 'exit_code': 0, 'duration_ms': 5,
+             'stdout': 'clean --token=supersecret99', 'stderr': ''})
+        self.assertEqual(ev['kind'], 'execution_result')
+        self.assertEqual(ev['site'], 'chat.deepseek.com')
+        events = self.store.list_events(20)
+        self.assertTrue(any(e['kind'] == 'execution_result' for e in events))
+        # Секрет из вывода не должен пережить в журнал (store редактирует extra)
+        self.assertNotIn('supersecret99', repr(events))
+
+    def test_record_execution_empty_command_skipped(self):
+        eng = self.make_engine()
+        self.assertIsNone(eng.record_execution({'command': '  '}, {'ok': True}))
+
+
 class TestEngineMcp(EngineBase):
     def test_mcp_hard_tool_waits_and_calls(self):
         calls = []

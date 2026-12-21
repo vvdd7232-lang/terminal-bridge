@@ -27,12 +27,18 @@
     '.result-streaming',
   ];
 
-  function site(id, label, hosts, stopSelectors) {
+  function site(id, label, hosts, stopSelectors, messages) {
+    messages = messages || {};
     return {
       id: id,
       label: label,
       hosts: hosts,
       stopSelectors: (stopSelectors || []).concat(GENERIC_STOP_SELECTORS),
+      // Селекторы сообщений для зеркала в приложение (фаза 2): кандидаты
+      // поверх generic-разбора в extractMessages(). Точные селекторы под
+      // каждый сайт уточняются по HTML-фикстурам (см. docs/PLAN-app.md).
+      userSelectors: messages.user || [],
+      assistantSelectors: messages.assistant || [],
     };
   }
 
@@ -40,7 +46,14 @@
     site('deepseek', 'DeepSeek', ['chat.deepseek.com'], [
       'button[aria-label*="停止生成"]',
       'button[aria-label*="停止"]',
-    ]),
+    ], {
+      // Ассистент у DeepSeek — markdown-контейнеры; свои реплики пользователя
+      // уверенного селектора пока нет (нужна фикстура) — их подхватит generic,
+      // если появятся role-атрибуты, а пузыри пользователя в нашем чате
+      // появятся из adapter.userSelectors после проверки на живом сайте.
+      assistantSelectors: ['.ds-markdown', '[class*="ds-markdown"]'],
+      userSelectors: [],
+    }),
     site('chatgpt', 'ChatGPT', ['chatgpt.com', 'chat.openai.com'], [
       'button[data-testid="stop-button"]',
     ]),
@@ -75,6 +88,8 @@
       label: 'Generic',
       hosts: [],
       stopSelectors: GENERIC_STOP_SELECTORS.slice(),
+      userSelectors: [],
+      assistantSelectors: [],
     };
   }
 
@@ -89,6 +104,8 @@
             label: s.label,
             hosts: s.hosts.slice(),
             stopSelectors: s.stopSelectors.slice(),
+            userSelectors: (s.userSelectors || []).slice(),
+            assistantSelectors: (s.assistantSelectors || []).slice(),
           };
         }
       }
@@ -121,6 +138,111 @@
     return null;
   }
 
+  /* ------------------------------------------------------------------ *
+   * Зеркалирование сообщений веб-чата в приложение («всё из DeepSeek
+   * пишется в наш чат»). extractMessages() — site-agnostic каркас:
+   *   1) точные role-атрибуты ([data-message-author-role], ChatGPT и др.)
+   *   2) адаптерные селекторы сайта (user/assistant)
+   *   3) generic markdown-контейнеры = реплики ассистента
+   * Вложенные дубли (markdown внутри role-контейнера) отсекаются.
+   * mirror_id стабилен при стриминге: сайт + роль + порядковый номер
+   * сообщения в DOM (рост текста номер не меняет, в отличие от хэша текста).
+   * ------------------------------------------------------------------ */
+  function messageText(el) {
+    if (!el) return '';
+    const raw = (el.innerText != null ? el.innerText : el.textContent) || '';
+    return String(raw)
+      .replace(/[\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
+  function roleOfElement(el, adapter) {
+    if (!el || typeof el.getAttribute !== 'function') return null;
+    const roleAttr = el.getAttribute('data-message-author-role') ||
+      el.getAttribute('data-role') || el.getAttribute('data-author-role') || '';
+    if (roleAttr) return /user|human/i.test(roleAttr) ? 'user' : 'assistant';
+    if (typeof el.matches === 'function') {
+      for (const sel of adapter.userSelectors || []) {
+        try { if (el.matches(sel)) return 'user'; } catch (e) { /* ignore */ }
+      }
+      for (const sel of adapter.assistantSelectors || []) {
+        try { if (el.matches(sel)) return 'assistant'; } catch (e) { /* ignore */ }
+      }
+    }
+    return null;
+  }
+
+  function isOwnUi(el) {
+    if (!el) return true;
+    const tag = el.tagName || '';
+    if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || tag === 'OPTION') return true;
+    try {
+      if (el.closest && el.closest('.ax-exec-panel, .ax-panel-host, #ax-server-dot, textarea')) return true;
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+
+  function extractMessages(doc, hostname) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return [];
+    const adapter = adapterForHost(hostname || (doc.location && doc.location.hostname) || '');
+    const accepted = [];
+    const acceptedSet = new Set();
+
+    function insideAccepted(el) {
+      let node = el.parentElement;
+      while (node) {
+        if (acceptedSet.has(node)) return true;
+        node = node.parentElement;
+      }
+      return false;
+    }
+    function consider(el, forcedRole) {
+      if (!el || acceptedSet.has(el) || isOwnUi(el)) return;
+      if (insideAccepted(el)) return;
+      const role = forcedRole || roleOfElement(el, adapter);
+      if (!role) return;
+      const text = messageText(el);
+      if (!text) return;
+      accepted.push({ el: el, role: role, text: text });
+      acceptedSet.add(el);
+    }
+    function collect(selector, forcedRole) {
+      let found;
+      try { found = doc.querySelectorAll(selector); } catch (e) { return; }
+      found.forEach((el) => consider(el, forcedRole));
+    }
+
+    // 1) точные роли — самый надёжный путь, где сайт их отдаёт
+    collect('[data-message-author-role]', null);
+    // 2) адаптерные селекторы сайта
+    (adapter.userSelectors || []).forEach((sel) => collect(sel, 'user'));
+    (adapter.assistantSelectors || []).forEach((sel) => collect(sel, 'assistant'));
+    // 3) generic: markdown-контейнеры — реплики ассистента
+    collect('main [class*="markdown"], [class*="ds-markdown"], [data-testid*="message" i] [class*="markdown"]', 'assistant');
+
+    // Порядок документа (4 = DOCUMENT_POSITION_FOLLOWING)
+    accepted.sort((a, b) => {
+      try {
+        const p = a.el.compareDocumentPosition(b.el);
+        if (p & 4) return -1;
+        if (p & 2) return 1;
+      } catch (e) { /* ignore */ }
+      return 0;
+    });
+
+    const roleCounts = new Map();
+    return accepted.map((m) => {
+      const seen = roleCounts.get(m.role) || 0;
+      roleCounts.set(m.role, seen + 1);
+      return {
+        mirror_id: adapter.id + ':' + m.role + ':' + seen,
+        role: m.role,
+        text: m.text,
+      };
+    });
+  }
+
   return {
     SITES,
     GENERIC_STOP_SELECTORS,
@@ -128,5 +250,6 @@
     adapterForHost,
     stopSelectorsFor,
     findStopButton,
+    extractMessages,
   };
 });
