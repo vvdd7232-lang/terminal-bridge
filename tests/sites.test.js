@@ -112,6 +112,7 @@ function msgsFrom(html, host) {
   const msgs = msgsFrom(
     '<ol class="flex flex-col-reverse">' +
       '<div class="mx-auto max-w-[800px]"><div class="prose">Ответ ИИ<pre><code>ver &amp; cd</code></pre>' +
+        '<button aria-label="Copy response">Copy</button>' +
         '<div class="ax-exec-panel">EXECUTE Выполнить</div></div></div>' +
       '<div class="mx-auto max-w-[800px] justify-end"><div class="prose">мой вопрос</div></div>' +
     '</ol>',
@@ -119,6 +120,7 @@ function msgsFrom(html, host) {
   check('Arena: зеркалятся user и assistant из .prose', msgs.map((m) => m.role).join(','), 'user,assistant');
   check('Arena: выдача развёрнута в хронологический порядок', msgs.map((m) => m.text).join('|'), 'мой вопрос|Ответ ИИver & cd');
   check('Arena: панель расширения не попадает в зеркало', msgs[1] && msgs[1].text.includes('EXECUTE'), false);
+  check('Arena: кнопки внутри prose не попадают в зеркало', msgs[1] && msgs[1].text.includes('Copy'), false);
   check('Arena: adapter знает reverse-порядок', sites.adapterForHost('arena.ai').messageOrder, 'reverse');
   // При добавлении нового хода первым в DOM старые порядковые mirror_id не меняются.
   const next = msgsFrom(

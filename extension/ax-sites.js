@@ -209,7 +209,14 @@
     let target = el;
     try {
       target = el.cloneNode(true);
-      target.querySelectorAll('.ax-exec-panel, .ax-panel-host, .ax-panel, [data-ax-panel], #ax-server-dot').forEach((node) => node.remove());
+      target.querySelectorAll([
+        '.ax-exec-panel', '.ax-panel-host', '.ax-panel', '[data-ax-panel]',
+        '#ax-server-dot', '[data-ax-ui]', '[data-ax-extension-ui]',
+        // Arena frequently mounts copy/regenerate/feedback controls inside
+        // the prose tree. They are UI, not part of the assistant transcript.
+        'button', '[role="button"]', '[data-testid*="copy" i]',
+        '[data-testid*="feedback" i]', '[data-testid*="regenerate" i]',
+      ].join(',')).forEach((node) => node.remove());
     } catch (e) { /* в старых DOM оставляем исходный элемент */ }
     const raw = (target.innerText != null ? target.innerText : target.textContent) || '';
     return String(raw)
