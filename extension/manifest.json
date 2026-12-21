@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TerminalBridge — powered by Marusya",
-  "version": "2.12.10",
+  "version": "2.14.2",
   "description": "Терминальный мост для ИИ-чатов: выполнение команд на локальном ПК — powered by Marusya",
   "permissions": [
     "storage",
@@ -50,6 +50,7 @@
       ],
       "js": [
         "ax-detector.js",
+        "ax-sites.js",
         "ax-core.js",
         "ax-chat.js",
         "ax-state.js",

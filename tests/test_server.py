@@ -924,5 +924,202 @@ class TestSecurityHardenings(unittest.TestCase):
         self.assertEqual(r.get('exit_code'), 130)
 
 
+class TestAppEndpoints(unittest.TestCase):
+    """Приложение-компаньон: /app страница, /app/state|history|events|block|jobs|approve|mode.
+    Движок настоящий (server.APP_ENGINE), команды — безобидные (python print),
+    hard-команда уходит только в ожидание подтверждения и отклоняется тестом."""
+
+    def setUp(self):
+        import http.client  # noqa: F401  (используется в _req)
+        import threading
+        from http.server import ThreadingHTTPServer
+        self._saved_token = server.AUTH_TOKEN
+        self._saved_wl = server.WHITELIST
+        server.AUTH_TOKEN = 'app-test-token'
+        server.WHITELIST = None
+        server.APP_ENGINE.set_mode('confirm')
+        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
+        self.srv.daemon_threads = True
+        self.port = self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.addCleanup(self._cleanup)
+
+    def _cleanup(self):
+        try:
+            server.APP_ENGINE.set_mode('confirm')
+        except Exception:
+            pass
+        self.srv.shutdown()
+        self.srv.server_close()
+        server.AUTH_TOKEN = self._saved_token
+        server.WHITELIST = self._saved_wl
+
+    def _req(self, method, path, body=None, token='app-test-token', origin=None, raw=False):
+        import http.client
+        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
+        headers = {'Host': '127.0.0.1'}
+        if token:
+            headers['X-Auth-Token'] = token
+        if origin:
+            headers['Origin'] = origin
+        payload = None
+        if body is not None:
+            payload = json.dumps(body)
+            headers['Content-Type'] = 'application/json'
+        conn.request(method, path, body=payload, headers=headers)
+        resp = conn.getresponse()
+        data_raw = resp.read()
+        conn.close()
+        if raw:
+            return resp.status, data_raw.decode('utf-8', 'replace')
+        try:
+            return resp.status, json.loads(data_raw.decode('utf-8'))
+        except ValueError:
+            return resp.status, {'raw': data_raw.decode('utf-8', 'replace')}
+
+    def _poll_job(self, job_id, want=None, timeout=10.0):
+        import time
+        deadline = time.time() + timeout
+        last = None
+        while time.time() < deadline:
+            status, data = self._req('GET', '/app/jobs/' + job_id)
+            self.assertEqual(status, 200)
+            last = data.get('job') or {}
+            if want and last.get('status') == want:
+                return last
+            if not want and last.get('status') in ('done', 'skipped', 'blocked', 'error'):
+                return last
+            time.sleep(0.05)
+        self.fail('job %s did not reach %r: %r' % (job_id, want, last))
+
+    def test_app_page_embeds_token_for_local_client(self):
+        status, text = self._req('GET', '/app', token=None, raw=True)
+        self.assertEqual(status, 200)
+        self.assertIn('TerminalBridge', text)
+        self.assertIn('app-test-token', text)
+        self.assertNotIn('__AX_TOKEN__', text)
+
+    def test_app_page_hides_token_from_foreign_localhost(self):
+        status, text = self._req('GET', '/app', token=None,
+                                 origin='http://127.0.0.1:9999', raw=True)
+        self.assertEqual(status, 200)
+        self.assertNotIn('app-test-token', text)
+
+    def test_app_state_requires_token(self):
+        status, _ = self._req('GET', '/app/state', token=None)
+        self.assertEqual(status, 401)
+        status, data = self._req('GET', '/app/state')
+        self.assertEqual(status, 200)
+        self.assertTrue(data['ok'])
+        self.assertIn(data['state']['mode'], ('manual', 'confirm', 'full'))
+
+    def test_app_block_python_executes(self):
+        status, data = self._req('POST', '/app/block',
+                                 {'code': 'print(2+2)', 'runner': 'python', 'source': 'app'})
+        self.assertEqual(status, 202)
+        job_id = data['job']['id']
+        done = self._poll_job(job_id)
+        self.assertEqual(done['status'], 'done')
+        self.assertIn('4', (done.get('result') or {}).get('stdout', ''))
+        status, hist = self._req('GET', '/app/history?limit=20')
+        self.assertEqual(status, 200)
+        self.assertTrue(any(e.get('job_id') == job_id for e in hist['events']))
+
+    def test_app_block_requires_token_and_validation(self):
+        status, _ = self._req('POST', '/app/block',
+                              {'code': 'print(1)', 'runner': 'python'}, token=None)
+        self.assertEqual(status, 401)
+        status, _ = self._req('POST', '/app/block', {'code': '   '})
+        self.assertEqual(status, 400)
+        status, _ = self._req('POST', '/app/block', {'code': 'ls', 'runner': 'ruby'})
+        self.assertEqual(status, 400)
+
+    def test_app_hard_block_waits_approval_then_rejected(self):
+        status, data = self._req('POST', '/app/mode', {'mode': 'full'})
+        self.assertEqual(status, 200)
+        status, data = self._req('POST', '/app/block',
+                                 {'code': 'rm -rf /', 'runner': 'shell', 'source': 'extension'})
+        self.assertEqual(status, 202)
+        job_id = data['job']['id']
+        waiting = self._poll_job(job_id, want='waiting_approval')
+        self.assertEqual(waiting['danger'], 'hard')
+        status, data = self._req('POST', '/app/approve', {'job_id': job_id, 'approved': False})
+        self.assertEqual(status, 200)
+        done = self._poll_job(job_id)
+        self.assertEqual(done['status'], 'skipped')
+        self.assertEqual(done['reason'], 'rejected')
+
+    def test_app_unknown_job_and_approve_404(self):
+        status, _ = self._req('GET', '/app/jobs/job-999999')
+        self.assertEqual(status, 404)
+        status, _ = self._req('POST', '/app/approve', {'job_id': 'job-999999', 'approved': True})
+        self.assertEqual(status, 404)
+
+    def test_app_mirror_requires_token_and_dedupes(self):
+        payload = {'site': 'chat.deepseek.com', 'role': 'assistant',
+                   'text': 'Готово, ветка main', 'mirror_id': 'deepseek:assistant:abc:0'}
+        status, _ = self._req('POST', '/app/mirror', payload, token=None)
+        self.assertEqual(status, 401)
+        status, data = self._req('POST', '/app/mirror', payload)
+        self.assertEqual(status, 200)
+        self.assertFalse(data['result']['duplicate'])
+        status, data = self._req('POST', '/app/mirror', payload)
+        self.assertEqual(status, 200)
+        self.assertTrue(data['result']['duplicate'])
+        status, hist = self._req('GET', '/app/history?limit=30')
+        self.assertEqual(status, 200)
+        self.assertTrue(any(e.get('kind') == 'mirror_message' for e in hist['events']))
+
+    def test_run_with_ax_source_records_execution(self):
+        status, data = self._req('POST', '/run', {
+            'command': 'print(2+2)', 'runner': 'python',
+            'ax_source': 'extension', 'ax_site': 'chat.deepseek.com'})
+        self.assertEqual(status, 200)
+        self.assertTrue(data['ok'])
+        status, hist = self._req('GET', '/app/history?limit=30')
+        self.assertEqual(status, 200)
+        execs = [e for e in hist['events'] if e.get('kind') == 'execution_result']
+        self.assertTrue(execs, 'execution_result должен появиться в истории')
+        self.assertEqual(execs[-1]['site'], 'chat.deepseek.com')
+
+    def test_app_send_outgoing_flow(self):
+        # без токена — нельзя ни положить в очередь, ни забрать из неё
+        status, _ = self._req('POST', '/app/send', {'text': 'привет', 'site': 'deepseek'}, token=None)
+        self.assertEqual(status, 401)
+        status, _ = self._req('GET', '/app/outgoing?site=chat.deepseek.com', token=None)
+        self.assertEqual(status, 401)
+        status, data = self._req('POST', '/app/send', {'text': 'привет из приложения', 'site': 'deepseek'})
+        self.assertEqual(status, 202)
+        out_id = data['result']['id']
+        # вкладка DeepSeek забирает только своё, и только один раз (claim)
+        status, data = self._req('GET', '/app/outgoing?site=chat.deepseek.com')
+        self.assertEqual(status, 200)
+        self.assertEqual(len(data['messages']), 1)
+        self.assertEqual(data['messages'][0]['id'], out_id)
+        status, data = self._req('GET', '/app/outgoing?site=chat.deepseek.com')
+        self.assertEqual(data['messages'], [])
+        # вкладка отчиталась об отправке
+        status, data = self._req('POST', '/app/outgoing-done', {'id': out_id, 'ok': True})
+        self.assertEqual(status, 200)
+        self.assertEqual(data['result']['status'], 'sent')
+        status, hist = self._req('GET', '/app/history?limit=30')
+        kinds = [e.get('kind') for e in hist['events']]
+        self.assertIn('outgoing_message', kinds)
+        self.assertIn('outgoing_status', kinds)
+
+    def test_app_events_sse_first_frame(self):
+        import http.client
+        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+        conn.request('GET', '/app/events?token=app-test-token',
+                     headers={'Host': '127.0.0.1'})
+        resp = conn.getresponse()
+        self.assertEqual(resp.status, 200)
+        first = resp.readline().decode('utf-8', 'replace')
+        second = resp.readline().decode('utf-8', 'replace')
+        conn.close()
+        self.assertIn('event: state', first)
+        self.assertIn('"mode"', second)
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

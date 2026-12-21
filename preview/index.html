@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TerminalBridge — превью приложения-компаньона</title>
+<style>
+  :root{
+    --bg:#0a0d13; --window:#10141d; --panel:#151a26; --panel2:#1a202e;
+    --line:#232a3b; --text:#e8ecf4; --muted:#8b94a7; --muted2:#5d6678;
+    --violet:#7c5cff; --violet2:#9d8bff; --green:#34d399; --green-dim:#123528;
+    --amber:#fbbf24; --red:#f87171; --cyan:#38bdf8;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    background:radial-gradient(1100px 500px at 20% -10%,#1b1430 0%,transparent 60%),
+               radial-gradient(900px 500px at 90% -10%,#0d2033 0%,transparent 55%),var(--bg);
+    color:var(--text); padding:26px 18px 40px; min-height:100vh;
+  }
+  button{font-family:inherit;cursor:pointer}
+  .wrap{max-width:1280px;margin:0 auto}
+
+  /* ---------- шапка страницы превью ---------- */
+  .pagehead{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between;margin-bottom:18px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,var(--violet),#4f34d1);
+    display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;color:#fff;
+    box-shadow:0 8px 24px rgba(124,92,255,.35)}
+  .brand h1{font-size:22px;letter-spacing:.2px}
+  .brand h1 span{color:var(--violet2)}
+  .badge{display:inline-block;margin-top:4px;font-size:11px;font-weight:700;letter-spacing:.08em;
+    color:var(--amber);border:1px solid #4d3d12;background:#221a07;border-radius:999px;padding:2px 10px}
+  .pagehead p{color:var(--muted);font-size:14px;max-width:640px;margin-top:8px;line-height:1.5}
+  .pagehead p b{color:var(--text)}
+  .head-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .btn-primary{background:linear-gradient(135deg,var(--violet),#5b3df0);color:#fff;border:0;border-radius:12px;
+    padding:13px 22px;font-size:15px;font-weight:700;box-shadow:0 8px 24px rgba(124,92,255,.35);transition:.15s}
+  .btn-primary:hover{transform:translateY(-1px);box-shadow:0 12px 28px rgba(124,92,255,.45)}
+  .btn-primary:disabled{opacity:.55;cursor:wait;transform:none}
+  .btn-ghost{background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:12px;
+    padding:12px 16px;font-size:14px;font-weight:600}
+  .btn-ghost:hover{color:var(--text);border-color:#39445c}
+  .anno-toggle{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);cursor:pointer;user-select:none}
+  .anno-toggle input{accent-color:var(--violet);width:16px;height:16px;cursor:pointer}
+
+  /* ---------- окно приложения ---------- */
+  .window{background:var(--window);border:1px solid var(--line);border-radius:20px;overflow:hidden;
+    box-shadow:0 30px 80px rgba(0,0,0,.55)}
+  .titlebar{display:flex;align-items:center;gap:14px;padding:12px 16px;background:#0d1119;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .dots{display:flex;gap:8px}
+  .dots i{width:12px;height:12px;border-radius:50%;display:block}
+  .dots i:nth-child(1){background:#f87171}.dots i:nth-child(2){background:#fbbf24}.dots i:nth-child(3){background:#34d399}
+  .appname{font-size:13px;font-weight:700;color:#c6cddc}
+  .appname span{color:var(--muted2);font-weight:500}
+  .sitetabs{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+  .sitetab{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:999px;
+    padding:6px 14px;font-size:12.5px;font-weight:600;transition:.15s}
+  .sitetab:hover{color:var(--text)}
+  .sitetab.active{background:var(--violet);border-color:var(--violet);color:#fff}
+  .serverpill{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--green);
+    background:var(--green-dim);border:1px solid #1d4d38;border-radius:999px;padding:6px 12px}
+  .serverpill i{width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+  .layout{display:grid;grid-template-columns:1fr 1fr;min-height:640px}
+  @media(max-width:900px){.layout{grid-template-columns:1fr}}
+  .pane{position:relative;display:flex;flex-direction:column;min-width:0}
+  .browser{border-right:1px solid var(--line)}
+
+  /* аннотации */
+  .anno{position:absolute;z-index:5;display:none;align-items:center;gap:7px;background:var(--violet);color:#fff;
+    font-size:12px;font-weight:700;border-radius:999px;padding:6px 13px 6px 7px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+  .anno b{background:#fff;color:var(--violet);width:19px;height:19px;border-radius:50%;display:flex;
+    align-items:center;justify-content:center;font-size:12px}
+  body.show-anno .anno{display:flex}
+
+  /* ---------- левая панель: веб-чат ---------- */
+  .browserbar{display:flex;align-items:center;gap:10px;background:#fff;color:#374151;padding:10px 14px;border-bottom:1px solid #e5e7eb;font-size:13px}
+  .browserbar .lock{color:#16a34a;font-size:12px}
+  .browserbar .url{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;background:#f3f4f6;border-radius:8px;padding:5px 12px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .adapterpill{font-size:11px;font-weight:700;background:#f3f4f6;color:#6b7280;border:1px dashed #c4cad4;border-radius:999px;padding:5px 11px;white-space:nowrap}
+  .adapterpill.found{background:#dcfce7;color:#15803d;border:1px solid #86efac}
+  .webchat{flex:1;background:#f9fafb;color:#1f2937;padding:20px 18px;display:flex;flex-direction:column;gap:14px;overflow-y:auto}
+  .msg{max-width:82%;padding:12px 16px;border-radius:16px;font-size:14px;line-height:1.55}
+  .msg.user{align-self:flex-end;background:#1f2937;color:#fff;border-bottom-right-radius:5px}
+  .msg.ai{align-self:flex-start;background:#fff;border:1px solid #e5e7eb;border-bottom-left-radius:5px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .msg.typing{align-self:flex-start;background:transparent;border:0;color:#9ca3af;font-size:13px;padding:4px 6px}
+  .msg.typing .tdots::after{content:"";animation:tdots 1.2s steps(4) infinite}
+  @keyframes tdots{0%{content:""}25%{content:"•"}50%{content:"••"}75%{content:"•••"}}
+  .hidden{display:none !important}
+
+  .codeblock{align-self:stretch;max-width:94%;border-radius:12px;overflow:hidden;border:2px solid #111827;
+    box-shadow:0 4px 14px rgba(0,0,0,.12);background:#1e1e2e}
+  .codeblock.streaming{border-color:#3b82f6;animation:streamPulse 1s infinite}
+  @keyframes streamPulse{0%,100%{box-shadow:0 0 0 0 rgba(59,130,246,.0)}50%{box-shadow:0 0 0 5px rgba(59,130,246,.25)}}
+  .codeblock.detected{border-color:#16a34a}
+  .codehead{display:flex;align-items:center;gap:8px;background:#2a2a3f;color:#c7c9e8;padding:8px 12px;font-size:12px;font-family:ui-monospace,Consolas,monospace}
+  .codehead .langtag{color:#a5b4fc;font-weight:700}
+  .codehead .hash{color:#6b7280}
+  .codehead .copy{margin-left:auto;color:#9ca3af;font-size:11px}
+  .codeblock pre{padding:14px 16px;font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:13.5px;line-height:1.65;color:#e6e6f0;overflow-x:auto}
+  .cline{opacity:0;transition:opacity .25s}
+  .cline.on{opacity:1}
+  .tok-fence{color:#f472b6}.tok-cmd{color:#7dd3fc}.tok-flag{color:#fbbf24}
+  .codefoot{display:flex;align-items:center;gap:10px;background:#25253a;padding:10px 12px;flex-wrap:wrap}
+  .detectbadge{font-size:12px;font-weight:700;color:#4ade80}
+  .runbtn{margin-left:auto;background:#16a34a;color:#fff;border:0;border-radius:9px;padding:9px 18px;font-size:13.5px;font-weight:700}
+  .runbtn:disabled{background:#374151;color:#9ca3af;cursor:default}
+  .runbtn.waiting{animation:pulse 1.1s infinite;background:#16a34a;color:#fff}
+  .webresult{background:#0f172a;border-top:1px solid #334155;padding:12px 16px}
+  .webresult .wr-head{font-size:11px;font-weight:700;letter-spacing:.05em;color:#94a3b8;margin-bottom:8px}
+  .webresult pre{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.6;color:#a7f3d0;white-space:pre-wrap}
+  .composer{margin-top:auto;background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:13px 16px;
+    display:flex;align-items:center;gap:10px;color:#9ca3af;font-size:13.5px;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+  .composer .send{margin-left:auto;width:34px;height:34px;border-radius:50%;background:#111827;color:#fff;border:0;font-size:15px}
+  .insertchip{display:inline-flex;align-items:center;gap:6px;background:#dcfce7;color:#166534;font-size:11.5px;
+    font-weight:700;border-radius:999px;padding:4px 11px;margin-left:8px}
+
+  /* ---------- правая панель: приложение ---------- */
+  .companion{background:var(--panel)}
+  .comphead{padding:16px 18px 12px;border-bottom:1px solid var(--line)}
+  .comphead h2{font-size:16px}
+  .comphead h2 span{color:var(--violet2)}
+  .comphead p{color:var(--muted);font-size:12.5px;margin-top:3px;line-height:1.45}
+
+  .statebar{list-style:none;display:flex;gap:0;padding:14px 18px 4px;flex-wrap:wrap}
+  .statebar li{flex:1;min-width:104px;text-align:center;font-size:11.5px;font-weight:700;color:var(--muted2);
+    padding-top:22px;position:relative;transition:.3s}
+  .statebar li::before{content:attr(data-n);position:absolute;top:0;left:50%;transform:translateX(-50%);
+    width:26px;height:26px;border-radius:50%;border:2px solid var(--line);background:var(--panel);
+    display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted);transition:.3s;z-index:1}
+  .statebar li::after{content:"";position:absolute;top:13px;left:calc(-50% + 15px);right:calc(50% + 15px);height:2px;background:var(--line)}
+  .statebar li:first-child::after{display:none}
+  .statebar li.active{color:var(--cyan)}
+  .statebar li.active::before{border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 0 4px rgba(56,189,248,.15)}
+  .statebar li.done{color:var(--green)}
+  .statebar li.done::before{content:"✓";border-color:var(--green);background:var(--green-dim);color:var(--green)}
+  .statebar li.done::after{background:var(--green)}
+
+  .feed{flex:1;overflow-y:auto;padding:14px 18px;display:flex;flex-direction:column;gap:9px;min-height:190px;max-height:300px}
+  .feed-empty{border:1.5px dashed #2c354b;border-radius:var(--radius);padding:22px;text-align:center;color:var(--muted2);font-size:13px;line-height:1.6}
+  .feed-empty b{color:var(--muted)}
+  .ev{display:flex;gap:10px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--muted2);
+    border-radius:11px;padding:10px 13px;font-size:12.5px;line-height:1.5;animation:evIn .3s ease}
+  @keyframes evIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .ev .ic{font-size:15px;flex-shrink:0;margin-top:1px}
+  .ev b{color:var(--text)}
+  .ev .sub{color:var(--muted);display:block;font-size:12px}
+  .ev.ok{border-left-color:var(--green)} .ev.ok .ic{color:var(--green)}
+  .ev.run{border-left-color:var(--cyan)} .ev.run .ic{color:var(--cyan)}
+  .ev.warn{border-left-color:var(--amber)} .ev.warn .ic{color:var(--amber)}
+  .ev.bad{border-left-color:var(--red)} .ev.bad .ic{color:var(--red)}
+  .ev.info{border-left-color:var(--violet)}
+  .ev .time{margin-left:auto;color:var(--muted2);font-size:11px;font-family:ui-monospace,Consolas,monospace;flex-shrink:0}
+
+  .approval{margin:0 18px 12px;background:#2a2110;border:1px solid #6b5216;border-radius:var(--radius);padding:14px 16px}
+  .approval h3{font-size:13.5px;color:var(--amber);margin-bottom:6px}
+  .approval code{display:block;background:#171106;border-radius:9px;padding:10px 12px;font-family:ui-monospace,Consolas,monospace;
+    font-size:13px;color:#fde68a;margin:8px 0;overflow-x:auto}
+  .approval p{font-size:12.5px;color:#d8c690;line-height:1.5}
+  .approval .row{display:flex;gap:9px;margin-top:11px}
+  .btn-ok{background:var(--green);color:#052e1b;border:0;border-radius:9px;padding:9px 18px;font-weight:800;font-size:13px}
+  .btn-no{background:transparent;color:#fca5a5;border:1px solid #7f1d1d;border-radius:9px;padding:9px 18px;font-weight:700;font-size:13px}
+
+  .cards{display:grid;grid-template-columns:1fr;gap:12px;padding:0 18px 18px}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius);padding:13px 15px}
+  .card-head{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:800;margin-bottom:9px}
+  .card-head .right{margin-left:auto;font-size:11.5px;font-weight:600;color:var(--muted)}
+  .seg{display:flex;background:#0d1119;border:1px solid var(--line);border-radius:11px;padding:4px;gap:4px;flex-wrap:wrap}
+  .seg button{flex:1;background:transparent;border:0;color:var(--muted);border-radius:8px;padding:9px 8px;font-size:12.5px;font-weight:700;transition:.15s;min-width:110px}
+  .seg button.active{background:var(--violet);color:#fff}
+  .seg button:hover:not(.active){color:var(--text)}
+  .auto-meta{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:10px;align-items:center}
+  .auto-meta b{color:var(--text)}
+  .pillbtn{background:#0d1119;border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:6px 13px;font-size:12px;font-weight:700}
+  .pillbtn:hover:not(:disabled){color:var(--text)}
+  .pillbtn:disabled{opacity:.4;cursor:default}
+  .pillbtn.stop:not(:disabled){border-color:#7f1d1d;color:#fca5a5}
+  .term{background:#0a0c11;border-radius:10px;padding:12px 14px;font-family:ui-monospace,Consolas,monospace;
+    font-size:12.5px;line-height:1.65;color:#c9d4e8;height:132px;overflow-y:auto;white-space:pre-wrap}
+  .term .dim{color:#5d6678}.term .ok{color:#4ade80}.term .cmd{color:#7dd3fc}
+  .termrow{display:flex;gap:9px;margin-top:10px;align-items:center}
+  .termrow .prompt{font-family:ui-monospace,Consolas,monospace;color:var(--green);font-weight:700;font-size:14px}
+  .termrow input{flex:1;background:#0d1119;border:1px solid var(--line);border-radius:9px;color:var(--text);
+    padding:10px 13px;font-size:13px;font-family:ui-monospace,Consolas,monospace;outline:none;min-width:0}
+  .termrow input:focus{border-color:var(--violet)}
+  .termrow button{background:var(--violet);color:#fff;border:0;border-radius:9px;padding:10px 16px;font-weight:800;font-size:13px}
+
+  /* ---------- легенда ---------- */
+  .legend{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:18px}
+  @media(max-width:900px){.legend{grid-template-columns:1fr}}
+  .legcard{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px}
+  .legcard .num{display:inline-flex;width:26px;height:26px;border-radius:50%;background:var(--violet);color:#fff;
+    align-items:center;justify-content:center;font-weight:800;font-size:13px;margin-bottom:9px}
+  .legcard h3{font-size:14.5px;margin-bottom:6px}
+  .legcard p{font-size:13px;color:var(--muted);line-height:1.6}
+  .legcard p b{color:var(--text)}
+  .foot{margin-top:18px;text-align:center;color:var(--muted2);font-size:12.5px;line-height:1.6}
+  .foot code{color:var(--muted);font-family:ui-monospace,Consolas,monospace}
+</style>
+</head>
+<body class="show-anno">
+<div class="wrap">
+
+  <header class="pagehead">
+    <div>
+      <div class="brand">
+        <div class="logo">&gt;_</div>
+        <div>
+          <h1>TerminalBridge <span>— превью приложения</span></h1>
+          <span class="badge">КОНЦЕПТ · ИНТЕРАКТИВНЫЙ МОКАП · КОМАНДЫ НЕ НАСТОЯЩИЕ</span>
+        </div>
+      </div>
+      <p>Слева — <b>твой веб-чат по подписке</b> (без API-ключей). Справа — <b>приложение-компаньон</b>:
+      вся лента команд и результатов, автопилот-движок и терминал в одном окне.
+      Нажми «Запустить демо» и смотри цикл целиком. Попробуй перед запуском переключить режим автопилота на «Ручной».</p>
+    </div>
+    <div class="head-actions">
+      <label class="anno-toggle"><input type="checkbox" id="annoToggle" checked> показывать пояснения</label>
+      <button class="btn-ghost" id="resetBtn">↺ Сброс</button>
+      <button class="btn-primary" id="runDemoBtn">▶ Запустить демо</button>
+    </div>
+  </header>
+
+  <main class="window">
+    <div class="titlebar">
+      <div class="dots"><i></i><i></i><i></i></div>
+      <div class="appname">TerminalBridge <span>— приложение-компаньон · powered by Marusya</span></div>
+      <div class="sitetabs" id="siteTabs">
+        <button class="sitetab active" data-site="DeepSeek" data-url="chat.deepseek.com" data-adapter="deepseek">DeepSeek</button>
+        <button class="sitetab" data-site="ChatGPT" data-url="chatgpt.com" data-adapter="chatgpt">ChatGPT</button>
+        <button class="sitetab" data-site="Claude" data-url="claude.ai" data-adapter="claude">Claude</button>
+        <button class="sitetab" data-site="Arena" data-url="arena.ai" data-adapter="arena">Arena</button>
+        <button class="sitetab" data-site="GigaChat" data-url="giga.chat" data-adapter="gigachat">GigaChat</button>
+      </div>
+      <div class="serverpill"><i></i> server.py · online · 127.0.0.1:8765</div>
+    </div>
+
+    <div class="layout">
+      <!-- ===== ЛЕВАЯ ЧАСТЬ: ВЕБ-ЧАТ + ТОНКИЙ АДАПТЕР ===== -->
+      <section class="pane browser">
+        <span class="anno" style="top:10px;left:12px"><b>1</b> твой веб-чат + тонкий адаптер сайта</span>
+        <div class="browserbar">
+          <span class="lock">🔒</span>
+          <span class="url" id="siteUrl">https://chat.deepseek.com</span>
+          <span class="adapterpill" id="adapterPill">адаптер: deepseek · блок не найден</span>
+        </div>
+        <div class="webchat" id="webchat">
+          <div class="msg user" id="userMsg">Привет! Проверь git-статус проекта и покажи последние файлы в корне. Выполни через execute.</div>
+          <div class="msg ai" id="aiMsg1">Хорошо, смотрите — запускаю проверку локально на вашем ПК:</div>
+          <div class="msg typing hidden" id="aiTyping">ИИ генерирует ответ<span class="tdots"></span></div>
+
+          <div class="codeblock hidden" id="codeBlock">
+            <div class="codehead">
+              <span class="langtag">```execute</span><span>shell</span>
+              <span class="hash" id="blockHash">#a3f9c1</span>
+              <span class="copy">⧉ copy</span>
+            </div>
+            <pre><span class="cline"><span class="tok-cmd">git</span> status --short</span>
+<span class="cline"><span class="tok-cmd">ls</span> -la <span class="tok-flag">| head</span> -20</span></pre>
+            <div class="codefoot">
+              <span class="detectbadge hidden" id="detectBadge">✓ execute-блок распознан адаптером</span>
+              <button class="runbtn" id="webRunBtn" disabled>▶ Выполнить</button>
+            </div>
+            <div class="webresult hidden" id="webResult">
+              <div class="wr-head">[LOCAL EXEC RESULT] seq=1 status=done runner=shell exit=0 executed=yes</div>
+              <pre id="webResultText"></pre>
+            </div>
+          </div>
+
+          <div class="msg ai hidden" id="aiReply">Вижу изменения в <b>server/server.py</b> и <b>extension/content.js</b>, ветка main отстаёт от origin на 2 коммита. Нужно запушить?</div>
+          <div id="insertHolder"></div>
+
+          <div class="composer">
+            <span id="composerHint">Сообщение для DeepSeek…</span>
+            <button class="send" title="Отправить">↑</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== ПРАВАЯ ЧАСТЬ: ПРИЛОЖЕНИЕ-КОМПАНЬОН ===== -->
+      <section class="pane companion">
+        <span class="anno" style="top:10px;right:12px"><b>2</b> один автопилот-движок вместо таймеров в панелях</span>
+        <div class="comphead">
+          <h2>Лента приложения <span>· TerminalBridge</span></h2>
+          <p>Сюда стекается всё: блоки из веб-чата, команды, вывод, вставки результатов и шаги автопилота —
+          единый журнал вместо разбросанных панелей под каждым блоком.</p>
+        </div>
+
+        <ol class="statebar" id="statebar">
+          <li data-state="streaming" data-n="1">Генерация ИИ</li>
+          <li data-state="parsing" data-n="2">Блок найден</li>
+          <li data-state="waiting" data-n="3">Подтверждение</li>
+          <li data-state="executing" data-n="4">Выполнение</li>
+          <li data-state="inserting" data-n="5">Результат в чат</li>
+        </ol>
+
+        <div class="feed" id="feed">
+          <div class="feed-empty" id="feedEmpty">
+            Пока пусто.<br>Нажми <b>«▶ Запустить демо»</b> сверху — и смотри, как блок из веб-чата
+            проходит весь цикл: найден → (подтверждение) → выполнен → результат вернулся в чат.
+          </div>
+        </div>
+
+        <div class="approval hidden" id="approvalCard">
+          <h3>⏸ Автопилот ждёт твоего решения</h3>
+          <p id="approvalText">Режим «Ручной»: без твоего клика ничего не выполнится — ни здесь, ни в веб-чате.</p>
+          <code id="approvalCmd">git status --short</code>
+          <div class="row">
+            <button class="btn-ok" id="approveBtn">▶ Выполнить</button>
+            <button class="btn-no" id="rejectBtn">✕ Отмена</button>
+          </div>
+        </div>
+
+        <div class="cards">
+          <div class="card">
+            <div class="card-head">🤖 Автопилот <span class="right">единый автомат на сервере · состояние одно на все вкладки</span></div>
+            <div class="seg" id="modeSeg">
+              <button data-mode="manual">✋ Ручной</button>
+              <button data-mode="confirm" class="active">🛡 Авто + опасные — спросить</button>
+              <button data-mode="full">🚀 Полный авто</button>
+            </div>
+            <div class="auto-meta">
+              <span>шаги: <b id="stepCount">0 / 10</b></span>
+              <span>loop-guard: <b>вкл</b></span>
+              <span>очередь: <b id="queueState">пусто</b></span>
+              <button class="pillbtn" id="pauseBtn" disabled>⏸ Пауза</button>
+              <button class="pillbtn stop" id="stopBtn" disabled>⏹ Стоп</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">⌨ Терминал <span class="right">cwd: ~/projects/app · вывод с сервера (server.py)</span></div>
+            <div class="term" id="termOut"><span class="dim">Ожидание команд… Здесь будет настоящий вывод из server.py:
+stdout, stderr, exit-код и длительность.</span></div>
+            <form class="termrow" id="manualForm">
+              <span class="prompt">$</span>
+              <input id="manualInput" type="text" placeholder="ввести команду вручную, Enter — выполнить (превью)" autocomplete="off">
+              <button type="submit">▶</button>
+            </form>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <section class="legend">
+    <div class="legcard">
+      <span class="num">1</span>
+      <h3>Твой веб-чат остаётся твоим</h3>
+      <p>Подписки остаются твоими: ChatGPT, DeepSeek, Claude… в настоящем браузере. Приложение <b>не требует API-ключей</b> и не подменяет ИИ.</p>
+    </div>
+    <div class="legcard">
+      <span class="num">2</span>
+      <h3>Тонкий адаптер на сайт</h3>
+      <p>У каждого чата — свой маленький адаптер: селекторы блока, кнопки Stop и композера + тесты-фикстуры. Сломался сайт → чиним <b>один адаптер</b>, а не всё расширение.</p>
+    </div>
+    <div class="legcard">
+      <span class="num">3</span>
+      <h3>Приложение + server.py</h3>
+      <p>Автопилот — <b>один автомат</b> с состояниями сверху, а не таймеры в панелях. Лента, история и терминал живут здесь; повторная перерисовка блока дубля не даст — дедуп по хэшу.</p>
+    </div>
+  </section>
+
+  <p class="foot">Это интерактивный мокап концепции (файл <code>preview/index.html</code>), команды — бутафорские, сервер при этом не дёргается.<br>
+  Следующий шаг после обсуждения: адаптеры для твоих главных чатов + движок автопилота в <code>server.py</code>, лента — эта же страница, но уже настоящая.</p>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var feed=$("feed"), term=$("termOut"), webchat=$("webchat");
+  var statebar=$("statebar");
+  var demoToken=0, running=false, adapterName="deepseek", paused=false;
+  var approveResolve=null, mode="confirm";
+
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  function nowTime(){ var d=new Date(); return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2)+":"+("0"+d.getSeconds()).slice(-2); }
+  function alive(tok){ return tok===demoToken && !paused; }
+  async function waitAlive(tok){ while(paused){ await sleep(150); if(tok!==demoToken) return false; } return tok===demoToken; }
+
+  function setState(name){
+    var order=["streaming","parsing","waiting","executing","inserting"];
+    var idx=order.indexOf(name);
+    statebar.querySelectorAll("li").forEach(function(li,i){
+      li.classList.toggle("active", li.getAttribute("data-state")===name);
+      li.classList.toggle("done", i<idx || (name==="done"));
+      if(li.getAttribute("data-state")===name && name==="done") li.classList.remove("active");
+    });
+    if(name==="done"){ statebar.querySelectorAll("li").forEach(function(li){ li.classList.add("done"); li.classList.remove("active"); }); }
+  }
+  function clearState(){ statebar.querySelectorAll("li").forEach(function(li){ li.classList.remove("active","done"); }); }
+
+  function addEvent(kind, icon, title, sub){
+    var empty=$("feedEmpty"); if(empty) empty.remove();
+    var el=document.createElement("div");
+    el.className="ev "+kind;
+    el.innerHTML='<span class="ic">'+icon+'</span><div><b>'+title+'</b>'+(sub?'<span class="sub">'+sub+'</span>':'')+'</div><span class="time">'+nowTime()+'</span>';
+    feed.appendChild(el); feed.scrollTop=feed.scrollHeight;
+    return el;
+  }
+  function termLine(html, cls){
+    if(term.querySelector(".dim") && term.textContent.indexOf("Ожидание команд")>-1) term.innerHTML="";
+    var d=document.createElement("div"); if(cls) d.className=cls; d.innerHTML=html;
+    term.appendChild(d); term.scrollTop=term.scrollHeight; return d;
+  }
+
+  var OUT_LINES=[
+    '<span class="cmd">$</span> git status --short',
+    ' M server/server.py',
+    ' M extension/content.js',
+    '?? docs/DISCUSSION-app.md',
+    '<span class="cmd">$</span> ls -la | head -20',
+    'drwxr-xr-x  4096  server/',
+    'drwxr-xr-x  4096  extension/',
+    '<span class="ok">exit=0 · 0.4s · stdout_cached</span>'
+  ];
+
+  function resetAll(){
+    demoToken++; running=false; paused=false; approveResolve=null;
+    $("runDemoBtn").disabled=false; $("runDemoBtn").textContent="▶ Запустить демо";
+    $("pauseBtn").disabled=true; $("stopBtn").disabled=true; $("pauseBtn").textContent="⏸ Пауза";
+    $("queueState").textContent="пусто"; $("stepCount").textContent="0 / 10";
+    clearState();
+    feed.innerHTML='<div class="feed-empty" id="feedEmpty">Пока пусто.<br>Нажми <b>«▶ Запустить демо»</b> сверху — и смотри, как блок из веб-чата проходит весь цикл: найден → (подтверждение) → выполнен → результат вернулся в чат.</div>';
+    term.innerHTML='<span class="dim">Ожидание команд… Здесь будет настоящий вывод из server.py: stdout, stderr, exit-код и длительность.</span>';
+    $("codeBlock").classList.add("hidden"); $("codeBlock").classList.remove("streaming","detected");
+    $("aiTyping").classList.add("hidden"); $("aiReply").classList.add("hidden");
+    $("webResult").classList.add("hidden"); $("webResultText").textContent="";
+    $("insertHolder").innerHTML="";
+    document.querySelectorAll(".cline").forEach(function(c){ c.classList.remove("on"); });
+    var pill=$("adapterPill"); pill.classList.remove("found"); pill.textContent="адаптер: "+adapterName+" · блок не найден";
+    $("detectBadge").classList.add("hidden");
+    var rb=$("webRunBtn"); rb.disabled=true; rb.classList.remove("waiting"); rb.textContent="▶ Выполнить";
+    $("approvalCard").classList.add("hidden");
+    $("composerHint").textContent="Сообщение для DeepSeek…";
+  }
+
+  function waitApproval(){
+    return new Promise(function(resolve){
+      approveResolve=resolve;
+      var rb=$("webRunBtn"); rb.disabled=false; rb.classList.add("waiting");
+      function done(ok){
+        rb.disabled=true; rb.classList.remove("waiting");
+        $("approvalCard").classList.add("hidden");
+        approveResolve=null; resolve(ok);
+      }
+      $("approveBtn").onclick=function(){ done(true); };
+      $("rejectBtn").onclick=function(){ done(false); };
+      rb.onclick=function(){ done(true); };
+    });
+  }
+
+  async function runDemo(){
+    if(running) return;
+    resetAll();
+    var tok=demoToken; running=true;
+    $("runDemoBtn").disabled=true; $("runDemoBtn").textContent="● Демо идёт…";
+    $("pauseBtn").disabled=false; $("stopBtn").disabled=false;
+    $("queueState").textContent="активна";
+
+    try{
+      /* 1. генерация */
+      setState("streaming");
+      $("aiTyping").classList.remove("hidden");
+      addEvent("info","✦","ИИ генерирует ответ в веб-чате","адаптер "+adapterName+" следит только за контейнером сообщений — страницу не поллит");
+      await sleep(1100); if(!await waitAlive(tok)) throw "stop";
+
+      /* 2. блок появляется, адаптер его находит */
+      var block=$("codeBlock"); block.classList.remove("hidden"); block.classList.add("streaming");
+      var lines=document.querySelectorAll(".cline");
+      for(var i=0;i<lines.length;i++){ lines[i].classList.add("on"); await sleep(260); if(!await waitAlive(tok)) throw "stop"; }
+      $("aiTyping").classList.add("hidden");
+      await sleep(500); if(!await waitAlive(tok)) throw "stop";
+
+      setState("parsing");
+      block.classList.remove("streaming"); block.classList.add("detected");
+      var pill=$("adapterPill"); pill.classList.add("found"); pill.textContent="адаптер: "+adapterName+" · блок найден ✓";
+      $("detectBadge").classList.remove("hidden");
+      $("stepCount").textContent="1 / 10";
+      addEvent("ok","✓","Блок распознан адаптером "+adapterName,"runner=shell по языку блока · хэш #a3f9c1 — перерисовка <pre> дубль не создаст");
+      await sleep(900); if(!await waitAlive(tok)) throw "stop";
+
+      /* 3. подтверждение по режиму */
+      if(mode==="manual"){
+        setState("waiting");
+        $("approvalCard").classList.remove("hidden");
+        addEvent("warn","⏸","Ждём подтверждение пользователя","режим «Ручной»: кнопка в веб-чате или карточка здесь — что нажмёшь первым");
+        var ok=await waitApproval();
+        if(tok!==demoToken) throw "stop";
+        if(!ok){
+          addEvent("bad","✕","Выполнение отменено пользователем","команда не запускалась · executed=no · ИИ получит status=skipped");
+          setState("done"); finish(tok); return;
+        }
+        addEvent("ok","✓","Подтверждено пользователем","dangerLevel=none · whitelist: разрешено");
+      } else if(mode==="confirm"){
+        setState("waiting");
+        addEvent("info","🛡","Политика безопасности: команда безопасная","dangerLevel=none → авто без вопроса. Опасная (rm -rf и т.п.) встала бы здесь на паузу");
+        await sleep(850); if(!await waitAlive(tok)) throw "stop";
+      } else {
+        addEvent("info","🚀","Полный авто: запускаем без подтверждения","шаг 1 из лимита 10 · loop-guard следит за повторами");
+        await sleep(600); if(!await waitAlive(tok)) throw "stop";
+      }
+
+      /* 4. выполнение на сервере */
+      setState("executing");
+      addEvent("run","▶","Выполнение на server.py","seq=1 · cwd ~/projects/app · таймаут 120с · вывод обрежется на сервере при >1МБ");
+      $("webRunBtn").disabled=true; $("webRunBtn").textContent="● Выполняется…";
+      for(var j=0;j<OUT_LINES.length;j++){
+        termLine(OUT_LINES[j], j===OUT_LINES.length-1?"ok":"");
+        await sleep(j<2?420:300); if(!await waitAlive(tok)) throw "stop";
+      }
+      $("webRunBtn").textContent="✓ Выполнено";
+
+      /* 5. результат в веб-чат + ответ ИИ */
+      setState("inserting");
+      $("webResultText").textContent="$ git status --short\n M server/server.py\n M extension/content.js\n?? docs/DISCUSSION-app.md\n$ ls -la | head -20\n…(14 строк)";
+      $("webResult").classList.remove("hidden");
+      var chip=document.createElement("span"); chip.className="insertchip";
+      chip.textContent="✓ LOCAL EXEC RESULT вставлен в чат · seq=1";
+      $("insertHolder").appendChild(chip);
+      $("composerHint").textContent="Отправлено TerminalBridge · seq=1 ✓";
+      addEvent("ok","✓","Результат вставлен в веб-чат","seq=1 · executed=yes · cwd ~/projects/app — одна вставка, без дублей");
+      await sleep(1000); if(!await waitAlive(tok)) throw "stop";
+
+      $("aiReply").classList.remove("hidden");
+      addEvent("info","✦","ИИ продолжает диалог по результату","цикл замкнулся: вопрос → execute → терминал → ответ ИИ");
+      setState("done");
+      finish(tok);
+    }catch(e){
+      if(tok===demoToken){
+        clearState();
+        addEvent("warn","⏹","Демо остановлено","состояние сброшено в idle — в настоящей версии это кнопка «Стоп» у движка");
+      }
+      finish(tok,true);
+    }
+  }
+
+  function finish(tok, stopped){
+    if(tok!==demoToken) return;
+    running=false; paused=false;
+    $("runDemoBtn").disabled=false; $("runDemoBtn").textContent="↻ Запустить ещё раз";
+    $("pauseBtn").disabled=true; $("stopBtn").disabled=true; $("pauseBtn").textContent="⏸ Пауза";
+    $("queueState").textContent="пусто";
+    if(approveResolve){ var r=approveResolve; approveResolve=null; r(false); }
+  }
+
+  $("runDemoBtn").addEventListener("click", runDemo);
+  $("resetBtn").addEventListener("click", resetAll);
+  $("stopBtn").addEventListener("click", function(){ demoToken++; if(approveResolve){var r=approveResolve;approveResolve=null;r(false);} finish(demoToken,true); clearState(); });
+  $("pauseBtn").addEventListener("click", function(){
+    paused=!paused; this.textContent=paused?"▶ Продолжить":"⏸ Пауза";
+    addEvent(paused?"warn":"ok", paused?"⏸":"▶", paused?"Автопилот на паузе":"Автопилот продолжен", paused?"текущий шаг заморожен, сервер команду не рвёт":"");
+  });
+
+  $("modeSeg").querySelectorAll("button").forEach(function(b){
+    b.addEventListener("click", function(){
+      $("modeSeg").querySelectorAll("button").forEach(function(x){ x.classList.remove("active"); });
+      b.classList.add("active"); mode=b.getAttribute("data-mode");
+      var hints={manual:"Ручной: каждая команда — только после твоего клика",confirm:"Авто + опасные спросить: безопасные сразу, опасные — пауза",full:"Полный авто: всё сразу, но с лимитом шагов и loop-guard"};
+      addEvent("info","🤖","Режим автопилота: "+b.textContent.trim(), hints[mode]+" · применяется к следующему блоку");
+    });
+  });
+
+  $("siteTabs").querySelectorAll(".sitetab").forEach(function(t){
+    t.addEventListener("click", function(){
+      if(running) return;
+      $("siteTabs").querySelectorAll(".sitetab").forEach(function(x){ x.classList.remove("active"); });
+      t.classList.add("active");
+      adapterName=t.getAttribute("data-adapter");
+      $("siteUrl").textContent="https://"+t.getAttribute("data-url");
+      $("composerHint").textContent="Сообщение для "+t.getAttribute("data-site")+"…";
+      resetAll();
+      addEvent("info","⇪","Вкладка: "+t.getAttribute("data-site"),"в настоящей версии здесь откроется твой веб-чат, адаптер подгрузится: "+adapterName+".js");
+    });
+  });
+
+  $("annoToggle").addEventListener("change", function(){
+    document.body.classList.toggle("show-anno", this.checked);
+  });
+
+  $("manualForm").addEventListener("submit", function(e){
+    e.preventDefault();
+    var v=$("manualInput").value.trim(); if(!v) return;
+    $("manualInput").value="";
+    termLine('<span class="cmd">$</span> '+v.replace(/</g,"&lt;"));
+    if(/rm\s+-rf/.test(v)){
+      termLine('<span style="color:#f87171">⛔ policy: hard-danger — в настоящей версии сервер не выполнит без твоего подтверждения (превью)</span>');
+      addEvent("bad","⛔","Опасная команда остановлена политикой","dangerLevel=hard · в превью ничего не выполнялось");
+    }else{
+      termLine('<span class="dim">(превью: настоящий вывод даст локальный server.py)</span>');
+      addEvent("run","⌨","Ручная команда из приложения","$ "+v.replace(/</g,"&lt;")+" · seq вне цикла автопилота");
+    }
+  });
+
+})();
+</script>
+</body>
+</html>

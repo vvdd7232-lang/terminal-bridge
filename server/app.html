@@ -1,0 +1,1159 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TerminalBridge — приложение</title>
+<style>
+  :root{
+    --bg:#0b0e13; --sidebar:#0d1017; --panel:#151a26; --panel2:#1a202e;
+    --line:#232a3b; --line2:#2c354b; --text:#e8ecf4; --muted:#8b94a7; --muted2:#5d6678;
+    --violet:#7c5cff; --violet2:#b3a6ff; --green:#34d399; --green-dim:#123528;
+    --amber:#fbbf24; --red:#f87171; --cyan:#38bdf8; --radius:16px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    background:var(--bg); color:var(--text); min-height:100vh;
+  }
+  button{font-family:inherit;cursor:pointer}
+  input,select,textarea{font-family:inherit}
+  .hidden{display:none !important}
+  .shell{display:grid;grid-template-columns:288px 1fr;min-height:100vh}
+
+  /* ================= сайдбар ================= */
+  .sidebar{background:var(--sidebar);border-right:1px solid var(--line);padding:16px 14px;display:flex;flex-direction:column;gap:14px;min-width:0}
+  .brand{display:flex;align-items:center;gap:10px;padding:0 4px}
+  .logo{width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,var(--violet),#4f34d1);
+    display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;color:#fff;flex-shrink:0}
+  .brand .name{font-size:16px;font-weight:800}
+  .brand .name span{color:var(--violet2)}
+  .brand .ver{font-size:11px;color:var(--muted2)}
+  .newchat{width:100%;border:0;border-radius:12px;padding:12px;font-size:14px;font-weight:800;color:#fff;
+    background:linear-gradient(90deg,#26d3b8,#7c5cff);transition:.15s}
+  .newchat:hover{filter:brightness(1.12)}
+  .search{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:11px;color:var(--text);
+    padding:10px 13px;font-size:13px;outline:none}
+  .search:focus{border-color:var(--violet)}
+  .search::placeholder{color:var(--muted2)}
+  .side-label{font-size:10.5px;font-weight:800;letter-spacing:.12em;color:var(--muted2);padding:0 6px}
+  .sessions{display:flex;flex-direction:column;gap:3px}
+  .session-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:transparent;border:1px solid transparent;
+    border-radius:12px;padding:9px 10px;color:var(--muted);transition:.13s}
+  .session-item:hover{background:var(--panel);color:var(--text)}
+  .session-item.active{background:var(--panel2);border-color:var(--line2);color:var(--text)}
+  .sess-avatar{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;
+    font-size:13px;font-weight:800;color:#fff;flex-shrink:0}
+  .sess-meta{min-width:0;flex:1}
+  .sess-meta .t{font-size:13.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sess-meta .s{font-size:11.5px;color:var(--muted2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sess-count{font-size:11px;font-weight:800;background:var(--panel2);border:1px solid var(--line2);color:var(--muted);
+    border-radius:999px;padding:2px 8px;flex-shrink:0}
+  .session-item.active .sess-count{background:var(--violet);border-color:var(--violet);color:#fff}
+  .toolcard-side{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 13px}
+  .toolcard-side .row{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:700}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--muted2);flex-shrink:0}
+  .dot.on{background:var(--green);box-shadow:0 0 8px rgba(52,211,153,.7)}
+  .dot.amber{background:var(--amber)}
+  .dot.red{background:var(--red)}
+  .toolcard-side .sub{font-size:11.5px;color:var(--muted);margin-top:5px;line-height:1.5}
+  .side-foot{margin-top:auto;display:flex;flex-direction:column;gap:8px}
+  .pill{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;border-radius:999px;padding:7px 13px;border:1px solid var(--line);color:var(--muted);background:var(--panel)}
+  .pill i{width:8px;height:8px;border-radius:50%;background:var(--muted2);flex-shrink:0}
+  .pill.on{color:var(--green);background:rgba(18,53,40,.55);border-color:#1d4d38}
+  .pill.on i{background:var(--green);animation:pulse 2s infinite}
+  .pill.warn{color:var(--amber);background:#221a07;border-color:#4d3d12}
+  .pill.warn i{background:var(--amber)}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .modecard{display:flex;flex-direction:column;gap:9px}
+  .modecard select{width:100%;background:#0d1119;border:1px solid var(--line2);border-radius:10px;color:var(--text);padding:10px 11px;font-size:13px;outline:none}
+  .modecard select:focus{border-color:var(--violet)}
+  .mode-meta{font-size:12px;color:var(--muted);display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .mode-meta b{color:var(--text)}
+  .mode-btns{display:flex;gap:7px}
+  .pillbtn{background:#0d1119;border:1px solid var(--line2);color:var(--muted);border-radius:9px;padding:8px 13px;font-size:12px;font-weight:700}
+  .pillbtn:hover{color:var(--text)}
+  .pillbtn.stop{border-color:#7f1d1d;color:#fca5a5}
+  .numinput{width:58px;background:#0d1119;border:1px solid var(--line2);border-radius:8px;color:var(--text);padding:7px 8px;font-size:12px}
+
+  /* ================= главный чат ================= */
+  .chatmain{display:flex;flex-direction:column;min-width:0;height:100vh;position:sticky;top:0}
+  .chathead{display:flex;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid var(--line);background:rgba(13,16,23,.9);flex-wrap:wrap}
+  .chathead .title{font-size:15.5px;font-weight:800}
+  .chathead .sub{font-size:12px;color:var(--muted2)}
+  .chathead .right{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .statebar{list-style:none;display:flex;padding:10px 18px 2px;gap:0;flex-wrap:wrap}
+  .statebar li{flex:1;min-width:96px;text-align:center;font-size:11px;font-weight:700;color:var(--muted2);padding-top:20px;position:relative}
+  .statebar li::before{content:attr(data-n);position:absolute;top:0;left:50%;transform:translateX(-50%);width:23px;height:23px;border-radius:50%;border:2px solid var(--line2);background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted);z-index:1}
+  .statebar li::after{content:"";position:absolute;top:11px;left:calc(-50% + 13px);right:calc(50% + 13px);height:2px;background:var(--line2)}
+  .statebar li:first-child::after{display:none}
+  .statebar li.active{color:var(--cyan)}
+  .statebar li.active::before{border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 0 4px rgba(56,189,248,.14)}
+  .statebar li.done{color:var(--green)}
+  .statebar li.done::before{content:"✓";border-color:var(--green);background:var(--green-dim);color:var(--green)}
+  .statebar li.done::after{background:var(--green)}
+
+  .feed{flex:1;overflow-y:auto;padding:18px 18px 22px;display:flex;flex-direction:column;gap:16px}
+  .feed-inner{max-width:800px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+  .feed-empty{border:1.5px dashed var(--line2);border-radius:var(--radius);padding:30px 22px;text-align:center;color:var(--muted2);font-size:13.5px;line-height:1.7}
+  .feed-empty b{color:var(--muted)}
+
+  .stream-cursor{color:var(--cyan);animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .user-msg{align-self:flex-end;max-width:78%;background:#33265e;color:#ece8ff;border-radius:18px;border-bottom-right-radius:6px;
+    padding:12px 17px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word;animation:evIn .25s ease}
+  .assistant-msg{align-self:flex-start;max-width:78%;background:var(--panel2);border:1px solid var(--line);color:var(--text);
+    border-radius:18px;border-bottom-left-radius:6px;padding:12px 17px;font-size:14px;line-height:1.55;animation:evIn .25s ease}
+  @keyframes evIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+  .system-pill{align-self:center;background:var(--panel);border:1px solid var(--line2);color:var(--muted);border-radius:999px;
+    padding:7px 16px;font-size:12.5px;font-weight:600;display:flex;gap:8px;align-items:center;max-width:94%;animation:evIn .25s ease}
+  .system-pill .dot{width:7px;height:7px}
+
+  .jobgroup{display:flex;flex-direction:column;gap:8px;animation:evIn .25s ease}
+  .toolcard{background:var(--panel);border:1px solid var(--line2);border-radius:var(--radius);overflow:hidden}
+  .toolcard-head{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .toolchip{font-size:11px;font-weight:800;letter-spacing:.04em;color:var(--violet2);background:rgba(124,92,255,.16);
+    border:1px solid rgba(124,92,255,.45);border-radius:999px;padding:4px 11px}
+  .toolchip.mcp{color:#7dd3fc;background:rgba(56,189,248,.12);border-color:rgba(56,189,248,.4)}
+  .toolmeta{font-size:12px;color:var(--muted);font-weight:600}
+  .statuspill{margin-left:auto;font-size:11px;font-weight:800;border-radius:999px;padding:4px 11px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .statuspill.queued{background:#1c2333;color:var(--muted);border:1px solid var(--line2)}
+  .statuspill.waiting{background:#2a2110;color:var(--amber);border:1px solid #6b5216}
+  .statuspill.running{background:rgba(56,189,248,.12);color:var(--cyan);border:1px solid rgba(56,189,248,.45)}
+  .statuspill.running .spin{width:10px;height:10px;border-radius:50%;border:2px solid rgba(56,189,248,.35);border-top-color:var(--cyan);animation:spin 0.8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .statuspill.complete{background:var(--green-dim);color:var(--green);border:1px solid #1d4d38}
+  .statuspill.failed{background:#3b1111;color:var(--red);border:1px solid #7f1d1d}
+  .statuspill.skipped{background:#1c2333;color:var(--muted);border:1px solid var(--line2)}
+  .toolcard pre{padding:13px 15px;font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:13px;line-height:1.65;
+    color:#dbe4f5;white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto}
+  .toolcard-foot{padding:9px 14px;border-top:1px solid var(--line);color:var(--muted2);font-size:11.5px;display:flex;gap:12px;flex-wrap:wrap}
+  .dangerbadge{font-size:10.5px;font-weight:800;border-radius:999px;padding:2px 9px}
+  .dangerbadge.hard{background:#450a0a;color:#fca5a5;border:1px solid #7f1d1d}
+  .dangerbadge.soft{background:#422006;color:#fcd34d;border:1px solid #92400e}
+  .dangerbadge.none{background:#052e1b;color:#6ee7b7;border:1px solid #065f46}
+
+  .approval{background:#241b09;border:1px solid #6b5216;border-radius:var(--radius);padding:13px 15px}
+  .approval h4{font-size:13px;color:var(--amber);margin-bottom:4px}
+  .approval p{font-size:12.5px;color:#d8c690;line-height:1.55}
+  .approval .row{display:flex;gap:9px;margin-top:10px;flex-wrap:wrap}
+  .btn-ok{background:var(--green);color:#052e1b;border:0;border-radius:9px;padding:9px 19px;font-weight:800;font-size:13px}
+  .btn-no{background:transparent;color:#fca5a5;border:1px solid #7f1d1d;border-radius:9px;padding:9px 17px;font-weight:700;font-size:13px}
+
+  .resultcard{border-radius:var(--radius);padding:12px 15px;border:1px solid}
+  .resultcard.ok{background:rgba(18,53,40,.4);border-color:#1d5c3f}
+  .resultcard.bad{background:rgba(59,17,17,.45);border-color:#7f2d2d}
+  .resultcard.skip{background:var(--panel);border-color:var(--line2)}
+  .resultcard h4{font-size:13px;margin-bottom:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .resultcard h4 .meta{margin-left:auto;font-size:11.5px;color:var(--muted);font-weight:600}
+  .resultcard pre{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.6;color:#c9d4e8;
+    white-space:pre-wrap;word-break:break-word;max-height:230px;overflow:auto}
+  .resultcard pre .err{color:#fca5a5}
+  .resultcard .foot{font-size:11.5px;color:var(--muted2);margin-top:7px}
+
+  .terminalcard{background:#0a0c11;border:1px solid var(--line2);border-radius:var(--radius);overflow:hidden}
+  .terminalcard .thead{padding:9px 14px;border-bottom:1px solid var(--line);font-size:12px;font-weight:700;color:var(--muted);display:flex;gap:8px}
+  .terminalcard .tbody{padding:12px 15px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.65;color:#c9d4e8;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto}
+  .terminalcard .cmd{color:#7dd3fc}.terminalcard .ok{color:#4ade80}.terminalcard .bad{color:#f87171}.terminalcard .dim{color:#5d6678}
+
+  /* ================= композер ================= */
+  .composer-wrap{border-top:1px solid var(--line);background:var(--sidebar);padding:13px 18px 16px}
+  .blockform{max-width:800px;margin:0 auto 10px;background:var(--panel);border:1px solid var(--line2);border-radius:var(--radius);padding:13px 14px}
+  .blockform h4{font-size:12.5px;margin-bottom:8px}
+  .blockform textarea{width:100%;height:92px;resize:vertical;background:#0d1119;border:1px solid var(--line2);border-radius:10px;
+    color:var(--text);padding:11px 12px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.55;outline:none}
+  .blockform textarea:focus{border-color:var(--violet)}
+  .blockform .row{display:flex;gap:8px;margin-top:9px;flex-wrap:wrap;align-items:center}
+  .blockform input[type=text]{flex:1;min-width:120px;background:#0d1119;border:1px solid var(--line2);border-radius:9px;color:var(--text);padding:9px 11px;font-size:12.5px;outline:none}
+  .check{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);cursor:pointer;user-select:none}
+  .check input{accent-color:var(--violet);width:15px;height:15px;cursor:pointer}
+  .composer{max-width:800px;margin:0 auto;background:var(--panel);border:1px solid var(--line2);border-radius:19px;padding:8px;display:flex;align-items:center;gap:8px}
+  .composer:focus-within{border-color:var(--violet)}
+  .iconbtn{width:38px;height:38px;border-radius:50%;border:0;background:transparent;color:var(--muted);font-size:17px;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+  .iconbtn:hover{background:var(--panel2);color:var(--text)}
+  .composer input[type=text]{flex:1;min-width:0;background:transparent;border:0;color:var(--text);font-size:14.5px;padding:9px 4px;outline:none}
+  .composer input::placeholder{color:var(--muted2)}
+  .composer select{background:#0d1119;border:1px solid var(--line2);border-radius:9px;color:var(--muted);padding:8px 7px;font-size:12px;outline:none;flex-shrink:0}
+  .sendbtn{width:40px;height:40px;border-radius:50%;border:0;background:var(--violet);color:#fff;font-size:17px;flex-shrink:0;transition:.15s}
+  .sendbtn:hover{filter:brightness(1.15)}
+  .sendbtn:disabled{opacity:.5;cursor:wait}
+  .composer-hint{max-width:800px;margin:8px auto 0;text-align:center;font-size:11.5px;color:var(--muted2)}
+  .composer-modes{max-width:800px;margin:0 auto 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .modechip{background:#0d1119;border:1px solid var(--line2);color:var(--muted);border-radius:999px;padding:6px 13px;font-size:12.5px;font-weight:700;cursor:pointer}
+  .modechip.active{background:var(--violet);border-color:var(--violet);color:#fff}
+  .composer-note{font-size:11.5px;color:var(--muted2)}
+  .composer textarea{flex:1;min-width:0;background:transparent;border:0;color:var(--text);font-size:14.5px;line-height:1.45;padding:8px 4px;outline:none;resize:none;max-height:130px;font-family:inherit}
+  .composer textarea::placeholder{color:var(--muted2)}
+  .out-pill{font-size:10.5px;font-weight:800;border-radius:999px;padding:2px 9px;background:rgba(255,255,255,.14);color:#e9d5ff;white-space:nowrap}
+  .out-pill.sent{background:#14532d;color:#86efac}
+  .out-pill.failed{background:#7f1d1d;color:#fca5a5}
+  .out-pill.claimed{background:#713f12;color:#fde68a}
+
+  @media(max-width:920px){
+    .shell{grid-template-columns:1fr}
+    .sidebar{border-right:0;border-bottom:1px solid var(--line)}
+    .chatmain{height:auto;position:static}
+    .feed{overflow:visible}
+    .sessions{flex-direction:row;overflow-x:auto;padding-bottom:4px}
+    .session-item{width:auto;flex-shrink:0}
+    .user-msg,.assistant-msg{max-width:92%}
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- =================== САЙДБАР =================== -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">&gt;_</div>
+      <div>
+        <div class="name">Terminal<span>Bridge</span></div>
+        <div class="ver" id="sideServerInfo">powered by Marusya · загрузка…</div>
+      </div>
+    </div>
+
+    <button class="newchat" id="newChatBtn" type="button">＋ Новый чат</button>
+    <input class="search" id="sessionSearch" type="text" placeholder="Поиск сессий…">
+
+    <div>
+      <div class="side-label">СЕССИИ · ВЕБ-ЧАТЫ</div>
+      <div class="sessions" id="sessionList">
+        <button type="button" class="session-item active" data-filter="all">
+          <span class="sess-avatar" style="background:#39445c">◐</span>
+          <span class="sess-meta"><span class="t">Все события</span><br><span class="s">лента целиком</span></span>
+          <span class="sess-count hidden" data-count-for="all">0</span>
+        </button>
+        <button type="button" class="session-item" data-filter="deepseek">
+          <span class="sess-avatar" style="background:#2563eb">DS</span>
+          <span class="sess-meta"><span class="t">DeepSeek</span><br><span class="s">веб-подписка</span></span>
+          <span class="sess-count hidden" data-count-for="deepseek">0</span>
+        </button>
+        <button type="button" class="session-item" data-filter="chatgpt">
+          <span class="sess-avatar" style="background:#0f766e">GPT</span>
+          <span class="sess-meta"><span class="t">ChatGPT</span><br><span class="s">веб-подписка</span></span>
+          <span class="sess-count hidden" data-count-for="chatgpt">0</span>
+        </button>
+        <button type="button" class="session-item" data-filter="claude">
+          <span class="sess-avatar" style="background:#b45309">CL</span>
+          <span class="sess-meta"><span class="t">Claude</span><br><span class="s">веб-подписка</span></span>
+          <span class="sess-count hidden" data-count-for="claude">0</span>
+        </button>
+        <button type="button" class="session-item" data-filter="arena">
+          <span class="sess-avatar" style="background:#6d28d9">A</span>
+          <span class="sess-meta"><span class="t">Arena</span><br><span class="s">веб-подписка</span></span>
+          <span class="sess-count hidden" data-count-for="arena">0</span>
+        </button>
+        <button type="button" class="session-item" data-filter="gigachat">
+          <span class="sess-avatar" style="background:#15803d">G</span>
+          <span class="sess-meta"><span class="t">GigaChat</span><br><span class="s">веб-подписка</span></span>
+          <span class="sess-count hidden" data-count-for="gigachat">0</span>
+        </button>
+        <button type="button" class="session-item" data-filter="app">
+          <span class="sess-avatar" style="background:#334155">&gt;_</span>
+          <span class="sess-meta"><span class="t">Терминал приложения</span><br><span class="s">ручные запуски</span></span>
+          <span class="sess-count hidden" data-count-for="app">0</span>
+        </button>
+      </div>
+    </div>
+
+    <div>
+      <div class="side-label">ИНСТРУМЕНТЫ</div>
+      <div class="sessions" style="gap:8px">
+        <div class="toolcard-side">
+          <div class="row"><span class="dot" id="serverDot"></span> server.py <span style="color:var(--muted2);font-weight:600" id="serverDotText">проверка…</span></div>
+          <div class="sub" id="serverInfo">локальный сервер команд · 127.0.0.1:8765</div>
+        </div>
+        <div class="toolcard-side">
+          <div class="row"><span class="dot" id="mcpDot"></span> MCP <span style="color:var(--muted2);font-weight:600" id="mcpDotText">проверка…</span></div>
+          <div class="sub" id="mcpInfo">инструменты внешних серверов (--mcp)</div>
+        </div>
+        <div class="toolcard-side modecard">
+          <div class="row">🤖 Автопилот <span style="color:var(--muted2);font-weight:600;margin-left:auto" id="stepCount">0 / 10</span></div>
+          <select id="modeSelect" title="Режим автопилота">
+            <option value="manual">✋ Ручной — каждый блок спросить</option>
+            <option value="confirm" selected>🛡 Авто + опасные — спросить</option>
+            <option value="full">🚀 Полный авто (hard всё равно спросить)</option>
+          </select>
+          <div class="mode-meta">
+            <span>активных: <b id="activeCount">0</b></span>
+            <span>готово: <b id="doneCount">0</b></span>
+            <label>лимит <input class="numinput" id="maxStepsInput" type="number" min="1" max="1000" value="10"></label>
+            <button class="pillbtn" id="applyStepsBtn" type="button">OK</button>
+          </div>
+          <div class="mode-btns">
+            <button class="pillbtn" id="pauseBtn" type="button">⏸ Пауза</button>
+            <button class="pillbtn stop" id="stopBtn" type="button">⏹ Стоп</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="side-foot">
+      <span class="pill" id="ssePill"><i></i><span id="ssePillText">SSE: подключение…</span></span>
+    </div>
+  </aside>
+
+  <!-- =================== ЧАТ =================== -->
+  <main class="chatmain">
+    <div class="chathead">
+      <div>
+        <div class="title" id="sessionTitle">Все события</div>
+        <div class="sub" id="sessionSub">лента приложения · блоки, команды и результаты</div>
+      </div>
+      <div class="right">
+        <span class="pill" id="serverPill"><i></i><span id="serverPillText">сервер: проверка…</span></span>
+        <button class="pillbtn" id="refreshBtn" type="button">↻ Обновить</button>
+      </div>
+    </div>
+
+    <ol class="statebar" id="statebar">
+      <li data-state="streaming" data-n="1">Генерация ИИ</li>
+      <li data-state="parsing" data-n="2">Блок найден</li>
+      <li data-state="waiting" data-n="3">Подтверждение</li>
+      <li data-state="executing" data-n="4">Выполнение</li>
+      <li data-state="inserting" data-n="5">Результат в чат</li>
+    </ol>
+
+    <div class="feed" id="feed">
+      <div class="feed-inner" id="feedInner">
+        <div class="feed-empty" id="feedEmpty">Загружаю историю…<br>Сюда будут падать сообщения, карточки execute-вызовов, терминал и результаты.</div>
+      </div>
+    </div>
+
+    <div class="composer-wrap">
+      <div class="blockform hidden" id="blockForm">
+        <h4>🧩 Вставить execute-блок</h4>
+        <textarea id="blockInput" spellcheck="false" placeholder="```execute
+git status --short
+```"></textarea>
+        <div class="row">
+          <input id="blockSite" type="text" placeholder="сайт/источник (напр. deepseek)">
+          <label class="check"><input type="checkbox" id="blockAsExtension"> как блок из веб-чата (режимы автопилота)</label>
+          <button class="pillbtn" id="blockRunBtn" type="button" style="background:var(--violet);border-color:var(--violet);color:#fff;font-weight:800">Отправить в движок</button>
+        </div>
+      </div>
+      <div class="composer-modes">
+        <button type="button" class="modechip active" id="modeChatBtn">💬 Веб-чат</button>
+        <button type="button" class="modechip" id="modeTermBtn">⌨ Терминал</button>
+        <span class="composer-note" id="composerNote">сообщение уйдёт во вкладку выбранного чата — вкладку трогать не нужно, ответ придёт сюда</span>
+      </div>
+      <form class="composer" id="manualForm">
+        <button class="iconbtn hidden" id="attachBlockBtn" type="button" title="Вставить execute-блок">＋</button>
+        <textarea id="chatInput" rows="2" placeholder="Сообщение для веб-чата… (Enter — отправить, Shift+Enter — новая строка)" autocomplete="off" spellcheck="false"></textarea>
+        <select id="chatSite" title="Куда отправлять сообщение">
+          <option value="deepseek">DeepSeek</option>
+          <option value="chatgpt">ChatGPT</option>
+          <option value="claude">Claude</option>
+          <option value="arena">Arena</option>
+          <option value="gigachat">GigaChat</option>
+        </select>
+        <input id="manualInput" class="hidden" type="text" placeholder="Команда для терминала… (Enter — выполнить)" autocomplete="off" spellcheck="false">
+        <select id="manualRunner" class="hidden" title="Среда выполнения">
+          <option value="shell">shell</option>
+          <option value="python">python</option>
+          <option value="node">node</option>
+          <option value="powershell">powershell</option>
+        </select>
+        <button class="sendbtn" id="manualRunBtn" type="submit" title="Отправить">↑</button>
+      </form>
+      <p class="composer-hint" id="composerHint">Enter — отправить в веб-чат · Shift+Enter — новая строка · вкладка чата должна быть открыта: расширение само вставит текст и нажмёт отправку</p>
+    </div>
+  </main>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var TOKEN = /*__AX_TOKEN__*/"";
+  var $ = function(id){ return document.getElementById(id); };
+  var feed = $("feed"), feedInner = $("feedInner");
+  var renderedIds = {};
+  var jobCards = {};   // job_id -> {group, chip, meta, statusPill, footDanger, resultDone, approvalEl, site}
+  var mirrorBubbles = {}; // mirror_id -> {wrap, body, site} (зеркало из веб-чата)
+  var outgoingBubbles = {}; // out_id -> {wrap, pill, text, site, status} (наши сообщения в веб-чат)
+  var pendingOutgoing = {}; // tmp -> rec (оптимистичные, до ответа /app/send)
+  var outTmpSeq = 0;
+  var composerMode = "chat"; // chat | terminal
+  var currentState = null;
+  var currentFilter = "all";
+  var TERMINAL = {done:1, skipped:1, blocked:1, error:1};
+
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+  function pad(n){ return ("0"+n).slice(-2); }
+  function fmtTime(ts){
+    if(!ts) return "";
+    var d = new Date(ts*1000);
+    return pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());
+  }
+  function el(tag, cls, text){
+    var e = document.createElement(tag);
+    if(cls) e.className = cls;
+    if(text != null) e.textContent = text;
+    return e;
+  }
+  function nearBottom(){
+    return feed.scrollHeight - feed.scrollTop - feed.clientHeight < 160;
+  }
+  function scrollFeed(force){
+    if(force || nearBottom()) feed.scrollTop = feed.scrollHeight;
+  }
+
+  async function api(path, opts){
+    opts = opts || {};
+    var headers = {};
+    if(TOKEN) headers["X-Auth-Token"] = TOKEN;
+    if(opts.body) headers["Content-Type"] = "application/json";
+    var res = await fetch(path, {
+      method: opts.method || (opts.body ? "POST" : "GET"),
+      headers: headers,
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    });
+    var data = await res.json().catch(function(){ return {}; });
+    if(!res.ok && !data.ok) throw new Error(data.error || ("HTTP " + res.status));
+    return data;
+  }
+
+  /* ---------------- карточки джобов ---------------- */
+  function siteKey(site){
+    var s = String(site || "").toLowerCase();
+    if(!s) return "";
+    if(s.indexOf("deepseek") > -1) return "deepseek";
+    if(s.indexOf("chatgpt") > -1 || s.indexOf("openai") > -1) return "chatgpt";
+    if(s.indexOf("claude") > -1) return "claude";
+    if(s.indexOf("arena") > -1 || s.indexOf("lmarena") > -1) return "arena";
+    if(s.indexOf("giga") > -1) return "gigachat";
+    if(s.indexOf("app") === 0) return "app";
+    return s;
+  }
+  function siteLabel(site){
+    var map = {deepseek:"DeepSeek", chatgpt:"ChatGPT", claude:"Claude", arena:"Arena", gigachat:"GigaChat", app:"Приложение"};
+    return map[siteKey(site)] || site || "Веб-чат";
+  }
+  function matchesFilter(site){
+    if(currentFilter === "all") return true;
+    return siteKey(site) === currentFilter;
+  }
+  function applyFilterTo(group, site){
+    group.classList.toggle("hidden", !matchesFilter(site || group.getAttribute("data-site") || ""));
+  }
+  function setStatusPill(rec, cls, html){
+    var p = rec.statusPill;
+    p.className = "statuspill " + cls;
+    p.textContent = "";
+    if(cls === "running") p.appendChild(el("span", "spin"));
+    p.appendChild(document.createTextNode(html));
+  }
+  function ensureJobCard(ev){
+    var jid = ev.job_id;
+    var rec = jobCards[jid];
+    if(rec) return rec;
+    var empty = $("feedEmpty"); if(empty) empty.remove();
+
+    var group = el("div", "jobgroup");
+    group.setAttribute("data-site", ev.site || "");
+
+    var card = el("div", "toolcard");
+    var head = el("div", "toolcard-head");
+    var chip = el("span", "toolchip", "EXECUTE");
+    var meta = el("span", "toolmeta", "");
+    var pill = el("span", "statuspill queued", "в очереди");
+    head.appendChild(chip); head.appendChild(meta); head.appendChild(pill);
+
+    var pre = el("pre", null, ev.code || "");
+    var foot = el("div", "toolcard-foot");
+    var footId = el("span", null, jid);
+    var footDanger = el("span", "dangerbadge none", "danger: —");
+    var footSite = el("span", null, "");
+    foot.appendChild(footId); foot.appendChild(footDanger); foot.appendChild(footSite);
+
+    card.appendChild(head); card.appendChild(pre); card.appendChild(foot);
+    group.appendChild(card);
+
+    rec = {group: group, card: card, pre: pre, chip: chip, meta: meta,
+           statusPill: pill, footDanger: footDanger, footSite: footSite,
+           resultDone: false, approvalEl: null, site: ev.site || "", id: jid};
+    jobCards[jid] = rec;
+    feedInner.appendChild(group);
+    return rec;
+  }
+  function updateJobCard(rec, ev){
+    var runner = ev.runner || "";
+    if(runner === "mcp"){ rec.chip.textContent = "MCP · EXECUTE"; rec.chip.classList.add("mcp"); }
+    var metaParts = [];
+    if(runner) metaParts.push(runner);
+    if(ev.site) metaParts.push(ev.site);
+    rec.meta.textContent = metaParts.join(" · ");
+    if(ev.code && rec.pre.textContent !== ev.code) rec.pre.textContent = ev.code;
+    rec.site = ev.site || rec.site;
+    rec.group.setAttribute("data-site", rec.site);
+    rec.footSite.textContent = ev.site ? ("сайт: " + ev.site) : "";
+    applyFilterTo(rec.group, rec.site);
+
+    switch(ev.kind){
+      case "job_queued":
+        setStatusPill(rec, "queued", "в очереди");
+        break;
+      case "waiting_approval":
+        setStatusPill(rec, "waiting", "⏸ ждёт подтверждения");
+        showApproval(rec, {id: ev.job_id, code: ev.code, runner: ev.runner,
+                           site: ev.site, danger: dangerFromMessage(ev.message)});
+        break;
+      case "approval_granted":
+        setStatusPill(rec, "running", "подтверждено");
+        hideApproval(rec);
+        break;
+      case "executing":
+        setStatusPill(rec, "running", "выполняется");
+        hideApproval(rec);
+        break;
+      case "job_finished":
+        hideApproval(rec);
+        appendResultCard(rec, ev);
+        break;
+    }
+    updateSessionCounts();
+  }
+  function dangerFromMessage(msg){
+    var m = String(msg || "").match(/danger=(\w+)/);
+    return m ? m[1] : null;
+  }
+  function setDanger(rec, danger){
+    if(!danger) return;
+    rec.footDanger.className = "dangerbadge " + danger;
+    rec.footDanger.textContent = "danger: " + danger;
+  }
+
+  function showApproval(rec, job){
+    setDanger(rec, job.danger || "hard");
+    if(rec.approvalEl){ rec.approvalEl.setAttribute("data-job", job.id); return; }
+    var box = el("div", "approval");
+    box.setAttribute("data-job", job.id);
+    var h = el("h4", null, "⏸ Нужно подтверждение");
+    var bdg = el("span", "dangerbadge " + (job.danger || "hard"), "danger: " + (job.danger || "hard"));
+    h.appendChild(bdg);
+    var p = el("p", null, "Движок ждёт твоего решения — до клика команда не выполняется.");
+    var code = el("code", null, job.code || "");
+    code.style.cssText = "display:block;background:#171106;border-radius:9px;padding:10px 12px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:#fde68a;margin:9px 0;white-space:pre-wrap;word-break:break-word;max-height:170px;overflow:auto";
+    var row = el("div", "row");
+    var ok = el("button", "btn-ok", "▶ Выполнить");
+    var no = el("button", "btn-no", "✕ Отмена");
+    ok.type = "button"; no.type = "button";
+    var jid = job.id;
+    ok.addEventListener("click", function(){ decide(jid, true); });
+    no.addEventListener("click", function(){ decide(jid, false); });
+    row.appendChild(ok); row.appendChild(no);
+    box.appendChild(h); box.appendChild(p); box.appendChild(code); box.appendChild(row);
+    rec.group.appendChild(box);
+    rec.approvalEl = box;
+  }
+  function hideApproval(rec){
+    if(rec.approvalEl){ rec.approvalEl.remove(); rec.approvalEl = null; }
+  }
+
+  function appendResultCard(rec, ev){
+    if(rec.resultDone) return;
+    rec.resultDone = true;
+    var st = ev.status || "";
+    var ex = ev.extra || {};
+    var cls = st === "done" ? "ok" : (st === "blocked" || st === "error" ? "bad" : "skip");
+    var titles = {done: "✓ Выполнено", blocked: "⛔ Заблокировано", error: "✕ Ошибка запуска", skipped: "↷ Пропущено"};
+    setStatusPill(rec, st === "done" ? "complete" : (st === "blocked" || st === "error" ? "failed" : "skipped"),
+                  titles[st] || st);
+
+    var card = el("div", "resultcard " + cls);
+    var h = el("h4", null, titles[st] || ("Результат: " + st));
+    var meta = [];
+    if(ex.exit_code != null) meta.push("exit=" + ex.exit_code);
+    if(ex.duration_ms != null) meta.push(ex.duration_ms + " мс");
+    if(ex.cwd) meta.push(ex.cwd);
+    if(meta.length) h.appendChild(el("span", "meta", meta.join(" · ")));
+    card.appendChild(h);
+
+    var out = (typeof ex.stdout === "string" ? ex.stdout : "") +
+              (typeof ex.stderr === "string" && ex.stderr ? (ex.stdout ? "\n" : "") + ex.stderr : "");
+    if(out.trim()){
+      var pre = el("pre");
+      var lines = out.replace(/\n$/, "").split("\n");
+      var errText = typeof ex.stderr === "string" ? ex.stderr : "";
+      lines.forEach(function(line){
+        var d = el("div");
+        if(errText && line && errText.indexOf(line) > -1) d.className = "err";
+        d.textContent = line;
+        pre.appendChild(d);
+      });
+      card.appendChild(pre);
+    }
+    var footText = ev.message || "";
+    if(ex.error && footText.indexOf(ex.error) === -1) footText = (footText ? footText + " · " : "") + ex.error;
+    if(footText) card.appendChild(el("div", "foot", footText));
+    rec.group.appendChild(card);
+  }
+
+  function systemPill(text, dotCls){
+    var empty = $("feedEmpty"); if(empty) empty.remove();
+    var p = el("div", "system-pill");
+    if(dotCls) p.appendChild(el("span", "dot " + dotCls));
+    p.appendChild(document.createTextNode(text));
+    feedInner.appendChild(p);
+    return p;
+  }
+
+  var SYSTEM_KINDS = {
+    mode_changed: "🤖 ", paused: "⏸ ", resumed: "▶ ", stopped: "⏹ ",
+    approval_granted: "✓ "
+  };
+  function upsertMirrorBubble(ev){
+    var ex = ev.extra || {};
+    var mid = ex.mirror_id || ("id-" + ev.id);
+    var role = ex.role || "assistant";
+    var text = ex.text || ev.code || "";
+    var rec = mirrorBubbles[mid];
+    if(!rec){
+      var empty = $("feedEmpty"); if(empty) empty.remove();
+      var wrap = el("div", role === "user" ? "user-msg" : "assistant-msg");
+      wrap.setAttribute("data-mirror-id", mid);
+      wrap.setAttribute("data-site", ev.site || "");
+      if(role === "assistant"){
+        var label = el("div", null, siteLabel(ev.site) + " · ИИ");
+        label.style.cssText = "font-size:11px;font-weight:800;color:var(--violet2);margin-bottom:4px";
+        wrap.appendChild(label);
+      }
+      var body = el("div");
+      wrap.appendChild(body);
+      feedInner.appendChild(wrap);
+      rec = {wrap: wrap, body: body, site: ev.site || ""};
+      mirrorBubbles[mid] = rec;
+    }
+    rec.body.textContent = text;
+    if(ex.streaming){
+      var cur = el("span", "stream-cursor", " ▍");
+      rec.body.appendChild(cur);
+    }
+    rec.site = ev.site || rec.site;
+    rec.wrap.setAttribute("data-site", rec.site);
+    applyFilterTo(rec.wrap, rec.site);
+    return rec;
+  }
+
+  function renderExecution(ev){
+    var ex = ev.extra || {};
+    var site = ex.site || ev.site || "";
+    var empty = $("feedEmpty"); if(empty) empty.remove();
+    var group = el("div", "jobgroup");
+    group.setAttribute("data-site", site);
+
+    var card = el("div", "toolcard");
+    var head = el("div", "toolcard-head");
+    head.appendChild(el("span", "toolchip", ex.runner === "mcp" ? "MCP · EXECUTE" : "EXECUTE"));
+    var metaTxt = [ex.runner || "", siteLabel(site), "веб-чат"].filter(Boolean).join(" · ");
+    head.appendChild(el("span", "toolmeta", metaTxt));
+    var pill = el("span", "statuspill queued", "выполнялось во вкладке чата");
+    head.appendChild(pill);
+    card.appendChild(head);
+    card.appendChild(el("pre", null, ex.code || ""));
+    group.appendChild(card);
+    feedInner.appendChild(group);
+    applyFilterTo(group, site);
+
+    var rec = {group: group, statusPill: pill, resultDone: false};
+    appendResultCard(rec, {
+      status: ex.blocked ? "blocked" : (ex.ok ? "done" : (ex.executed ? "error" : "skipped")),
+      extra: ex, message: ev.message || ""
+    });
+  }
+
+  /* ---------------- исходящие: наш чат -> веб-чат ---------------- */
+  var OUT_STATUS_TEXT = {
+    queued: "в очереди", claimed: "отправляется во вкладку…",
+    sent: "отправлено ✓", failed: "не отправлено"
+  };
+  function setOutgoingPill(rec, status, error){
+    rec.status = status;
+    rec.pill.className = "out-pill " + status;
+    rec.pill.textContent = status === "failed"
+      ? "не отправлено" + (error ? ": " + error : "")
+      : (OUT_STATUS_TEXT[status] || status);
+  }
+  function createOutgoingBubble(text, site){
+    var empty = $("feedEmpty"); if(empty) empty.remove();
+    var wrap = el("div", "user-msg");
+    wrap.setAttribute("data-site", siteKey(site) || site);
+    var labelRow = el("div");
+    labelRow.style.cssText = "display:flex;gap:8px;align-items:center;margin-bottom:4px;flex-wrap:wrap";
+    var label = el("span", null, "Вы → " + siteLabel(site));
+    label.style.cssText = "font-size:11px;font-weight:800;color:#c4b5fd";
+    var pill = el("span", "out-pill", OUT_STATUS_TEXT.queued);
+    labelRow.appendChild(label); labelRow.appendChild(pill);
+    var body = el("div"); body.textContent = text;
+    wrap.appendChild(labelRow); wrap.appendChild(body);
+    feedInner.appendChild(wrap);
+    applyFilterTo(wrap, site);
+    return {wrap: wrap, pill: pill, body: body, text: text, site: site, tmp: null, status: "queued"};
+  }
+  function addOutgoingBubble(text, site){
+    var rec = createOutgoingBubble(text, site);
+    rec.tmp = "tmp" + (++outTmpSeq);
+    pendingOutgoing[rec.tmp] = rec;
+    scrollFeed(true);
+    return rec;
+  }
+  function upsertOutgoingBubble(ev){
+    var ex = ev.extra || {};
+    var outId = ex.out_id || ("ev-" + ev.id);
+    var site = ex.site || ev.site || "deepseek";
+    var text = ex.text || ev.code || "";
+    var rec = outgoingBubbles[outId];
+    if(!rec){
+      // SSE мог прийти раньше ответа /app/send: подхватываем оптимистичный баббл
+      for(var k in pendingOutgoing){
+        var p = pendingOutgoing[k];
+        if(p.text === text && siteKey(p.site) === siteKey(site)){
+          rec = p; delete pendingOutgoing[k]; break;
+        }
+      }
+    }
+    if(!rec) rec = createOutgoingBubble(text, site);
+    outgoingBubbles[outId] = rec;
+    rec.wrap.setAttribute("data-out-id", outId);
+    if(ex.status) setOutgoingPill(rec, ex.status, ex.error);
+    return rec;
+  }
+  function updateOutgoingStatus(ev){
+    var ex = ev.extra || {};
+    var rec = outgoingBubbles[ex.out_id];
+    if(rec && ex.status) setOutgoingPill(rec, ex.status, ex.error);
+  }
+
+  function renderEvent(ev){
+    if(ev.id != null){
+      if(renderedIds[ev.id]) return;
+      renderedIds[ev.id] = 1;
+    }
+    if(ev.kind === "mirror_message"){
+      upsertMirrorBubble(ev);
+    } else if(ev.kind === "execution_result"){
+      renderExecution(ev);
+    } else if(ev.kind === "outgoing_message"){
+      upsertOutgoingBubble(ev);
+    } else if(ev.kind === "outgoing_status"){
+      updateOutgoingStatus(ev);
+    } else if(ev.job_id){
+      var rec = ensureJobCard(ev);
+      setDanger(rec, dangerFromMessage(ev.message));
+      updateJobCard(rec, ev);
+      if(ev.kind === "job_duplicate") systemPill("⧉ " + (ev.message || "повторный блок отклонён"), "amber");
+    } else if(ev.kind === "waiting_approval" || ev.kind){
+      var prefix = SYSTEM_KINDS[ev.kind] || "";
+      systemPill(prefix + (ev.message || ev.kind), ev.kind === "stopped" ? "red" : (ev.kind === "paused" ? "amber" : "on"));
+    }
+    scrollFeed(false);
+  }
+
+  function addUserBubble(text, site){
+    var empty = $("feedEmpty"); if(empty) empty.remove();
+    var b = el("div", "user-msg", text);
+    b.setAttribute("data-site", site || "app-terminal");
+    feedInner.appendChild(b);
+    applyFilterTo(b, site || "app-terminal");
+    scrollFeed(true);
+    return b;
+  }
+  function addAssistantBubble(text){
+    var empty = $("feedEmpty"); if(empty) empty.remove();
+    var b = el("div", "assistant-msg", text);
+    feedInner.appendChild(b);
+    scrollFeed(true);
+    return b;
+  }
+
+  function updateSessionCounts(){
+    var counts = {};
+    Object.keys(jobCards).forEach(function(jid){
+      var site = jobCards[jid].site || "";
+      var key = siteKey(site);
+      if(key) counts[key] = (counts[key] || 0) + 1;
+      counts.all = (counts.all || 0) + 1;
+    });
+    document.querySelectorAll("[data-count-for]").forEach(function(n){
+      var c = counts[n.getAttribute("data-count-for")] || 0;
+      n.textContent = c;
+      n.classList.toggle("hidden", !c);
+    });
+  }
+
+  /* ---------------- состояние ---------------- */
+  function setStateBar(name){
+    var order = ["streaming","parsing","waiting","executing","inserting"];
+    var idx = order.indexOf(name);
+    $("statebar").querySelectorAll("li").forEach(function(li, i){
+      var s = li.getAttribute("data-state");
+      li.classList.toggle("active", s === name);
+      li.classList.toggle("done", name === "done" ? true : i < idx);
+    });
+  }
+  function renderState(st){
+    currentState = st;
+    if(!st) return;
+    $("modeSelect").value = st.mode;
+    $("stepCount").textContent = (st.steps || 0) + " / " + (st.max_steps || 10);
+    $("maxStepsInput").value = st.max_steps || 10;
+    $("activeCount").textContent = st.active || 0;
+    $("doneCount").textContent = (st.counters && st.counters.done) || 0;
+    $("pauseBtn").textContent = st.paused ? "▶ Продолжить" : "⏸ Пауза";
+    if(st.waiting){
+      setStateBar("waiting");
+      var rec = jobCards[st.waiting.id];
+      if(rec){
+        setDanger(rec, st.waiting.danger);
+        showApproval(rec, st.waiting);
+      }
+    } else if(st.executing){
+      setStateBar("executing");
+    } else if(st.active > 0){
+      setStateBar("parsing");
+    } else {
+      setStateBar("done");
+    }
+  }
+  async function loadState(){
+    try{
+      var d = await api("/app/state");
+      renderState(d.state);
+      return d.state;
+    }catch(e){ return null; }
+  }
+  async function loadHistory(){
+    try{
+      var d = await api("/app/history?limit=80");
+      feedInner.innerHTML = "";
+      renderedIds = {};
+      jobCards = {};
+      mirrorBubbles = {};
+      (d.events || []).forEach(renderEvent);
+      if(feedInner.children.length === 0){
+        feedInner.appendChild(el("div", "feed-empty", "Пока пусто. Запусти команду внизу или вставь execute-блок — всё появится здесь карточками."));
+      }
+      updateSessionCounts();
+      scrollFeed(true);
+    }catch(e){
+      var empty = $("feedEmpty");
+      if(empty) empty.textContent = "История недоступна: " + e.message;
+    }
+  }
+  async function loadStatuses(){
+    try{
+      var d = await api("/ping");
+      var pill = $("serverPill");
+      pill.classList.add("on");
+      $("serverPillText").textContent = "сервер: online";
+      $("serverDot").className = "dot on";
+      $("serverDotText").textContent = "· online";
+      $("serverInfo").textContent = "v" + (d.version || "") + " · " + (d.platform || "") + " · cwd: " + (d.cwd || "—");
+      $("sideServerInfo").textContent = "powered by Marusya · v" + (d.version || "");
+    }catch(e){
+      $("serverPillText").textContent = "сервер недоступен";
+      $("serverDot").className = "dot red";
+      $("serverDotText").textContent = "· offline";
+    }
+    try{
+      var m = await api("/mcp/servers");
+      if(m.enabled){
+        $("mcpDot").className = "dot on";
+        $("mcpDotText").textContent = "· подключено";
+        $("mcpInfo").textContent = "серверов: " + ((m.servers || []).length) + " · инструментов: " + (m.tools || 0);
+      }else{
+        $("mcpDot").className = "dot amber";
+        $("mcpDotText").textContent = "· выключен";
+        $("mcpInfo").textContent = "запустите сервер с флагом --mcp";
+      }
+    }catch(e){
+      $("mcpDot").className = "dot";
+      $("mcpDotText").textContent = "· недоступен";
+    }
+  }
+
+  /* ---------------- SSE ---------------- */
+  function connectSSE(){
+    var pill = $("ssePill");
+    var es;
+    try{
+      es = new EventSource("/app/events?token=" + encodeURIComponent(TOKEN));
+    }catch(e){
+      pill.classList.add("warn");
+      $("ssePillText").textContent = "SSE недоступен";
+      return;
+    }
+    es.addEventListener("open", function(){
+      pill.classList.add("on"); pill.classList.remove("warn");
+      $("ssePillText").textContent = "MCP · live-лента";
+    });
+    es.addEventListener("error", function(){
+      pill.classList.remove("on"); pill.classList.add("warn");
+      $("ssePillText").textContent = "SSE · переподключение…";
+    });
+    var kinds = ["job_queued","job_duplicate","waiting_approval","approval_granted","executing","job_finished","mode_changed","paused","resumed","stopped","mirror_message","execution_result","outgoing_message","outgoing_status"];
+    kinds.forEach(function(kind){
+      es.addEventListener(kind, function(e){
+        try{ renderEvent(JSON.parse(e.data)); }catch(_){}
+        loadState();
+      });
+    });
+    es.addEventListener("state", function(e){
+      try{ renderState(JSON.parse(e.data)); }catch(_){}
+    });
+  }
+
+  /* ---------------- запуск команд ---------------- */
+  function appendTerminalCard(cmd, job){
+    var r = job.result || {};
+    var card = el("div", "terminalcard");
+    var head = el("div", "thead", "⌨ Терминал · " + job.id);
+    var body = el("div", "tbody");
+    var line = el("div");
+    line.appendChild(el("span", "cmd", "$ "));
+    line.appendChild(document.createTextNode(cmd));
+    body.appendChild(line);
+    if(r.stdout) body.appendChild(el("div", null, String(r.stdout).replace(/\n$/, "")));
+    if(r.stderr) String(r.stderr).replace(/\n$/, "").split("\n").forEach(function(l){
+      body.appendChild(el("div", "bad", l));
+    });
+    var fin = job.status === "done"
+      ? "✓ exit=" + (r.exit_code != null ? r.exit_code : 0)
+      : "■ " + job.status + (job.reason ? " · " + job.reason : "") + (r.error ? " · " + r.error : "");
+    body.appendChild(el("div", job.status === "done" ? "ok" : "bad", fin));
+    card.appendChild(head); card.appendChild(body);
+    feedInner.appendChild(card);
+    scrollFeed(true);
+  }
+  async function pollJob(jobId, echoCmd, showTerminal){
+    for(var i=0; i<300; i++){
+      await sleep(500);
+      var job;
+      try{ job = (await api("/app/jobs/" + encodeURIComponent(jobId))).job; }
+      catch(e){ continue; }
+      if(!job) continue;
+      if(TERMINAL[job.status]){
+        if(showTerminal) appendTerminalCard(echoCmd, job);
+        loadState();
+        return job;
+      }
+    }
+    systemPill("Долго ждём " + jobId + " (прервано со стороны страницы)", "amber");
+    return null;
+  }
+  async function submitBlock(payload, echoCmd, showTerminal){
+    try{
+      var d = await api("/app/block", {body: payload});
+      // Оптимистичная карточка: SSE/история подхватят тот же job_id без дубля.
+      renderEvent({kind: "job_queued", job_id: d.job.id, site: d.job.site,
+                   runner: d.job.runner, code: d.job.code, status: "queued",
+                   message: "принято движком"});
+      loadState();
+      return pollJob(d.job.id, echoCmd, showTerminal);
+    }catch(e){
+      addAssistantBubble("✕ Не удалось запустить: " + e.message);
+      return null;
+    }
+  }
+
+  /* ---------------- композер: веб-чат / терминал ---------------- */
+  function setComposerMode(mode){
+    composerMode = mode;
+    var chat = mode === "chat";
+    $("modeChatBtn").classList.toggle("active", chat);
+    $("modeTermBtn").classList.toggle("active", !chat);
+    $("chatInput").classList.toggle("hidden", !chat);
+    $("chatSite").classList.toggle("hidden", !chat);
+    $("manualInput").classList.toggle("hidden", chat);
+    $("manualRunner").classList.toggle("hidden", chat);
+    $("attachBlockBtn").classList.toggle("hidden", chat);
+    $("composerNote").textContent = chat
+      ? "сообщение уйдёт во вкладку выбранного чата — вкладку трогать не нужно, ответ придёт сюда"
+      : "команда выполняется локально сервером, как обычно";
+    $("composerHint").textContent = chat
+      ? "Enter — отправить в веб-чат · Shift+Enter — новая строка · вкладка чата должна быть открыта: расширение само вставит текст и нажмёт отправку"
+      : "Enter — выполнить в терминале приложения · кнопку «＋» — вставить execute-блок · блоки из веб-чатов подхватывает расширение в своей вкладке";
+    (chat ? $("chatInput") : $("manualInput")).focus();
+  }
+  $("modeChatBtn").addEventListener("click", function(){ setComposerMode("chat"); });
+  $("modeTermBtn").addEventListener("click", function(){ setComposerMode("terminal"); });
+  $("chatInput").addEventListener("keydown", function(e){
+    if(e.key === "Enter" && !e.shiftKey){
+      e.preventDefault();
+      $("manualForm").dispatchEvent(new Event("submit", {bubbles: true, cancelable: true}));
+    }
+  });
+
+  async function sendChatMessage(){
+    var text = $("chatInput").value.trim();
+    if(!text) return;
+    $("chatInput").value = "";
+    var site = $("chatSite").value || "deepseek";
+    var rec = addOutgoingBubble(text, site);
+    var btn = $("manualRunBtn"); btn.disabled = true;
+    try{
+      var d = await api("/app/send", {body: {text: text, site: site}});
+      var outId = d.result && d.result.id;
+      if(outId){
+        var existing = outgoingBubbles[outId];
+        if(existing && existing !== rec) rec.wrap.remove(); // SSE уже нарисовал настоящий баббл
+        delete pendingOutgoing[rec.tmp];
+        if(!outgoingBubbles[outId]){
+          outgoingBubbles[outId] = rec;
+          rec.wrap.setAttribute("data-out-id", outId);
+        }
+      }
+    }catch(err){
+      delete pendingOutgoing[rec.tmp];
+      setOutgoingPill(rec, "failed", err.message);
+    }
+    btn.disabled = false;
+    $("chatInput").focus();
+  }
+
+  $("manualForm").addEventListener("submit", async function(e){
+    e.preventDefault();
+    if(composerMode === "chat"){ await sendChatMessage(); return; }
+    var cmd = $("manualInput").value.trim();
+    if(!cmd) return;
+    $("manualInput").value = "";
+    addUserBubble(cmd);
+    var btn = $("manualRunBtn"); btn.disabled = true;
+    await submitBlock({code: cmd, runner: $("manualRunner").value, source: "app", site: "app-terminal"}, cmd, true);
+    btn.disabled = false;
+    $("manualInput").focus();
+  });
+
+  function parsePastedBlock(text){
+    var t = String(text || "").trim();
+    var runner = "shell";
+    var m = t.match(/^```([^\s`]*)\s*\n([\s\S]*?)\n?```$/);
+    if(m){
+      var lang = (m[1] || "").toLowerCase();
+      t = m[2];
+      if(/python/.test(lang)) runner = "python";
+      else if(/node|js/.test(lang)) runner = "node";
+      else if(/pwsh|powershell/.test(lang)) runner = "powershell";
+      else if(/mcp/.test(lang)) runner = "mcp";
+    }
+    t = t.replace(/^(#!\/usr\/bin\/env\s+|#!|\/\/|#)\s*(?:execut(?:e|ion)?|exec)(?:[-:][a-z0-9_-]+)?\s*$/i, "");
+    return {code: t.trim(), runner: runner};
+  }
+  $("attachBlockBtn").addEventListener("click", function(){
+    $("blockForm").classList.toggle("hidden");
+    $("blockInput").focus();
+  });
+  $("blockRunBtn").addEventListener("click", async function(){
+    var parsed = parsePastedBlock($("blockInput").value);
+    if(!parsed.code){ addAssistantBubble("✕ Пустой блок — нечего отправлять."); return; }
+    var asExt = $("blockAsExtension").checked;
+    var firstLine = parsed.code.split("\n")[0];
+    addUserBubble(firstLine.length > 140 ? firstLine.slice(0, 140) + "…" : firstLine);
+    var btn = $("blockRunBtn"); btn.disabled = true;
+    await submitBlock({
+      code: parsed.code,
+      runner: parsed.runner,
+      source: asExt ? "extension" : "app",
+      site: $("blockSite").value.trim() || (asExt ? "webchat" : "app-paste")
+    }, parsed.code.split("\n")[0], false);
+    btn.disabled = false;
+  });
+
+  /* ---------------- управление ---------------- */
+  $("modeSelect").addEventListener("change", async function(){
+    try{
+      var d = await api("/app/mode", {body: {mode: this.value}});
+      renderState(d.state);
+    }catch(e){ addAssistantBubble("✕ Режим: " + e.message); loadState(); }
+  });
+  $("applyStepsBtn").addEventListener("click", async function(){
+    var v = parseInt($("maxStepsInput").value, 10);
+    if(!(v >= 1)) return;
+    try{
+      var mode = (currentState && currentState.mode) || "confirm";
+      var d = await api("/app/mode", {body: {mode: mode, max_steps: v}});
+      renderState(d.state);
+    }catch(e){ addAssistantBubble("✕ Лимит: " + e.message); }
+  });
+  $("pauseBtn").addEventListener("click", async function(){
+    var paused = !(currentState && currentState.paused);
+    try{
+      var d = await api("/app/pause", {body: {paused: paused}});
+      renderState(d.state);
+    }catch(e){ addAssistantBubble("✕ Пауза: " + e.message); }
+  });
+  $("stopBtn").addEventListener("click", async function(){
+    if(!confirm("Остановить автопилот? Очередь будет отменена, текущий процесс прерван.")) return;
+    try{
+      var d = await api("/app/stop", {body: {}});
+      systemPill("⏹ Стоп: отменено в очереди " + d.result.cancelled + (d.result.aborted ? ", текущий процесс прерван" : ""), "red");
+      loadState();
+    }catch(e){ addAssistantBubble("✕ Стоп: " + e.message); }
+  });
+  async function decide(jobId, approved){
+    try{
+      await api("/app/approve", {body: {job_id: jobId, approved: approved}});
+    }catch(e){
+      addAssistantBubble("✕ Подтверждение: " + e.message);
+    }
+    loadState();
+  }
+  $("refreshBtn").addEventListener("click", async function(){
+    await loadHistory();
+    await loadState();
+    await loadStatuses();
+  });
+
+  /* ---------------- сессии / сайдбар ---------------- */
+  function applyFilterAll(){
+    document.querySelectorAll(".jobgroup, [data-mirror-id], .user-msg").forEach(function(g){
+      applyFilterTo(g, g.getAttribute("data-site") || "");
+    });
+  }
+  $("sessionList").querySelectorAll(".session-item").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      $("sessionList").querySelectorAll(".session-item").forEach(function(x){ x.classList.remove("active"); });
+      btn.classList.add("active");
+      currentFilter = btn.getAttribute("data-filter");
+      // Фильтр по сайту заодно выбирает, куда писать сообщения из композера
+      var cs = $("chatSite");
+      if(cs && currentFilter && currentFilter !== "all"){
+        for(var oi = 0; oi < cs.options.length; oi++){
+          if(cs.options[oi].value === currentFilter){ cs.value = currentFilter; break; }
+        }
+      }
+      var title = btn.querySelector(".t").textContent;
+      $("sessionTitle").textContent = title;
+      $("sessionSub").textContent = currentFilter === "all"
+        ? "лента приложения · блоки, команды и результаты"
+        : "фильтр по сайту · остальные события скрыты";
+      applyFilterAll();
+      scrollFeed(true);
+    });
+  });
+  $("sessionSearch").addEventListener("input", function(){
+    var q = this.value.trim().toLowerCase();
+    $("sessionList").querySelectorAll(".session-item").forEach(function(btn){
+      var name = btn.querySelector(".t").textContent.toLowerCase();
+      btn.classList.toggle("hidden", !!q && name.indexOf(q) === -1);
+    });
+  });
+  $("newChatBtn").addEventListener("click", function(){
+    var all = $("sessionList").querySelector("[data-filter='all']");
+    if(all) all.click();
+    (composerMode === "chat" ? $("chatInput") : $("manualInput")).focus();
+    feed.scrollTop = feed.scrollHeight;
+  });
+
+  /* ---------------- старт ---------------- */
+  setComposerMode("chat");
+  loadStatuses();
+  loadState();
+  loadHistory();
+  connectSSE();
+  setInterval(loadState, 5000);
+})();
+</script>
+</body>
+</html>

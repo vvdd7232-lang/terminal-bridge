@@ -542,6 +542,20 @@
     return (s || '').trim().toLowerCase().replace(/[\s_]+/g, '-');
   }
 
+  // Стабильный хэш содержимого блока (FNV-1a): перерисовка <pre> с тем же
+  // кодом даёт тот же хэш — по нему content.js не плодит вторую панель.
+  // Внутренние пробелы значимы (echo "a  b" != echo "a b"), краевые — нет.
+  function blockHash(code, runner) {
+    const text = normalizeWhitespace(String(code == null ? '' : code)).trim();
+    const src = String(runner || '') + '\n' + text;
+    let h = 0x811c9dc5;
+    for (let i = 0; i < src.length; i++) {
+      h ^= src.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return ('0000000' + h.toString(16)).slice(-8);
+  }
+
   // --- маскирование секретов ------------------------------------------------
   // Журнал выполнений и палитра команд хранятся локально, но журнал ещё и
   // выгружается в .md — а туда попадает всё, что лежит в storage. Поэтому
@@ -843,7 +857,7 @@
     normalizeWhitespace, isDangerous, isHardDangerous, dangerLevel, stripStringLiterals, runnerValid, normLang,
     mcpToolDanger, mcpBlockDanger,
     unquotedSegments, hasDangerousSignature, describeFailure, redactSecrets, SECRET_MASK,
-    sniffRunner, getCodeText, detectRunner, detectFallback,
+    sniffRunner, getCodeText, detectRunner, detectFallback, blockHash,
     ACHIEVEMENTS, achievementState, levelXp, levelFor,
   };
 });

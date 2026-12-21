@@ -62,6 +62,11 @@
         const sniffed = D.sniffRunner(command);
         if (sniffed) info = { lang: info.lang, runner: sniffed };
       }
+      // Хэш содержимого — отпечаток панели (dataset.axHash ниже): пригодится
+      // делегированию серверному движку и дедупу там. Панель при этом НЕ
+      // подавляем: перерисованный <pre> обязан получить свою кнопку рядом,
+      // а панели-сироты уже чистит блок ниже (см. panel-autopilot test[5]).
+      const bHash = (typeof D.blockHash === 'function') ? D.blockHash(command, info.runner) : '';
       try {
         // Повторный рендер чата создаёт НОВЫЙ <pre> под тот же блок — старая
         // панель оставалась в DOM навсегда. Убираем любые осиротевшие панели перед вставкой.
@@ -80,6 +85,10 @@
           }
         }
         const panel = AX.buildPanel(pre, info, command, { weak, forced: force });
+        if (bHash && panel.dataset) {
+          panel.dataset.axHash = bHash;
+          panel.dataset.axRunner = info.runner;
+        }
         pre.insertAdjacentElement('afterend', panel);
         pre.dataset.axDone = '1';
         if (AX.settings.autoExecute) panel._axStart();
@@ -97,6 +106,109 @@
     }
   }
   AX.scan = scan;
+
+  // ---------- зеркало в приложение ----------
+  // «Всё из веб-чата пишется в наш чат»: раз в 2 с извлекаем сообщения этой
+  // вкладки (ax-sites.extractMessages) и шлём изменившиеся в серверный
+  // движок — приложение рисует их пузырями в своей ленте по mirror_id.
+  // Повторы и неизменённый стриминг дедупятся хэшем текста на стороне
+  // content-script, точный повтор — ещё и на сервере.
+  const mirrorSent = new Map();
+  function mirrorScan() {
+    const sitesApi = (typeof window !== 'undefined' && window.AXSites) || null;
+    if (!sitesApi || typeof sitesApi.extractMessages !== 'function') return;
+    let msgs = [];
+    try { msgs = sitesApi.extractMessages(document, location.hostname); } catch (e) { return; }
+    if (!msgs.length) return;
+    let streamingNow = false;
+    try { streamingNow = typeof AX.isGenerationActive === 'function' && !!AX.isGenerationActive(); } catch (e) { /* ignore */ }
+    msgs.forEach((m, idx) => {
+      const text = String((m && m.text) || '').trim();
+      // Результат выполнения уже виден карточкой в приложении (execution_result)
+      if (!text || text.indexOf('[LOCAL EXEC RESULT]') === 0) return;
+      const h = (typeof D.blockHash === 'function')
+        ? D.blockHash(text, m.role)
+        : (text.length + '|' + text.slice(0, 120));
+      if (mirrorSent.get(m.mirror_id) === h) return;
+      mirrorSent.set(m.mirror_id, h);
+      while (mirrorSent.size > 300) mirrorSent.delete(mirrorSent.keys().next().value);
+      AX.safeSend({
+        type: 'AX_APP_MIRROR',
+        payload: {
+          site: location.hostname,
+          role: m.role,
+          text: text,
+          mirror_id: m.mirror_id,
+          streaming: !!(streamingNow && idx === msgs.length - 1 && m.role === 'assistant'),
+        },
+      }, () => {});
+    });
+  }
+  AX.mirrorScan = mirrorScan;
+
+  // ---------- исходящие: наш чат -> эта вкладка ----------
+  // Пользователь пишет в приложении — сообщение падает в серверную очередь,
+  // эта вкладка (свой сайт) забирает его, вставляет в поле ввода сайта
+  // (ax-sites: findComposer/insertTextIntoComposer) и жмёт отправку.
+  // Вкладку руками трогать не нужно: ответ придёт зеркалом обратно.
+  function sendTextToComposer(text) {
+    const sitesApi = (typeof window !== 'undefined' && window.AXSites) || null;
+    return new Promise((resolve) => {
+      if (!sitesApi || typeof sitesApi.findComposer !== 'function') {
+        return resolve({ ok: false, error: 'AXSites недоступен в этой вкладке' });
+      }
+      const host = location.hostname;
+      const visible = (el) => {
+        try { return !!(el.getClientRects && el.getClientRects().length); }
+        catch (e) { return true; }
+      };
+      let composer = null;
+      try { composer = sitesApi.findComposer(document, host, visible); } catch (e) { /* ignore */ }
+      if (!composer) return resolve({ ok: false, error: 'не найдено поле ввода чата на вкладке' });
+      let inserted = false;
+      try { inserted = sitesApi.insertTextIntoComposer(document, composer, String(text || '')); }
+      catch (e) { inserted = false; }
+      if (!inserted) return resolve({ ok: false, error: 'не удалось вставить текст в поле ввода' });
+      // React нужен такт на обновление состояния перед кликом/Enter
+      setTimeout(() => {
+        try {
+          const btn = sitesApi.findSendButton(document, host, visible);
+          if (btn) { btn.click(); return resolve({ ok: true, via: 'button' }); }
+        } catch (e) { /* fallthrough: Enter */ }
+        try {
+          if (sitesApi.pressEnter(document, composer)) return resolve({ ok: true, via: 'enter' });
+        } catch (e) { /* ignore */ }
+        resolve({ ok: false, error: 'нет кнопки отправки, и Enter не сработал' });
+      }, 350);
+    });
+  }
+  AX.sendTextToComposer = sendTextToComposer;
+
+  let outgoingBusy = false;
+  function outgoingScan() {
+    if (outgoingBusy) return;
+    const sitesApi = (typeof window !== 'undefined' && window.AXSites) || null;
+    if (!sitesApi || typeof sitesApi.findComposer !== 'function') return;
+    outgoingBusy = true;
+    const guard = setTimeout(() => { outgoingBusy = false; }, 25000);
+    AX.safeSend({ type: 'AX_APP_OUTGOING', payload: { site: location.hostname } }, (resp) => {
+      const msgs = (resp && resp.result && resp.result.messages) || [];
+      if (!msgs.length) { clearTimeout(guard); outgoingBusy = false; return; }
+      // Последовательно, по одному: веб-чат не любит пачки сообщений.
+      let chain = Promise.resolve();
+      msgs.forEach((m) => {
+        chain = chain.then(() => sendTextToComposer(m.text)).then((res) => {
+          AX.safeSend({
+            type: 'AX_APP_OUTGOING_DONE',
+            payload: { id: m.id, ok: !!(res && res.ok), error: (res && res.error) || '' },
+          }, () => {});
+          return new Promise((r) => setTimeout(r, 800));
+        }).catch(() => {});
+      });
+      chain.then(() => { clearTimeout(guard); outgoingBusy = false; });
+    });
+  }
+  AX.outgoingScan = outgoingScan;
 
   // ---------- диагностика ----------
   function debugBlocks(verbose) {
@@ -260,10 +372,16 @@ dot.textContent = 'exec: …';
           (changes.maxAutoRuns && (changes.maxAutoRuns.newValue || 0) !== (changes.maxAutoRuns.oldValue || 0))) applyPendingAuto();
     });
 
-    // контекстное меню: "Выполнить выделенное локально"
+    // контекстное меню: "Выполнить выделенное локально" + ручная отправка
+    // текста из приложения во вкладку (AX_SEND_TEXT — запасной путь к поллингу)
     try {
-      (typeof browser !== 'undefined' ? browser : chrome).runtime.onMessage.addListener((msg) => {
+      (typeof browser !== 'undefined' ? browser : chrome).runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         if (msg && msg.type === 'AX_RUN_SELECTION') AX.runArbitrary(msg.text, AX.settings.defaultRunner || 'shell');
+        if (msg && msg.type === 'AX_SEND_TEXT') {
+          sendTextToComposer(msg.text).then((res) => { try { sendResponse(res); } catch (e) { /* ignore */ } });
+          return true; // async response
+        }
+        return undefined;
       });
     } catch (e) { /* ignore */ }
 
@@ -273,6 +391,12 @@ dot.textContent = 'exec: …';
     checkServer();
     AX.serverTimer = setInterval(checkServer, 30000);
     AX.scanTimer = setInterval(() => { try { scan(document); } catch (e) { /* ignore */ } }, 5000);
+    // Не ждём первый двухсекундный тик: после открытия/перезагрузки вкладки
+    // уже существующий ответ должен появиться в /app сразу. Интервал ниже
+    // остаётся для streaming и DOM-перерисовок.
+    setTimeout(() => { try { mirrorScan(); } catch (e) { /* ignore */ } }, 350);
+    AX.mirrorTimer = setInterval(() => { try { mirrorScan(); } catch (e) { /* ignore */ } }, 2000);
+    AX.outgoingTimer = setInterval(() => { try { outgoingScan(); } catch (e) { /* ignore */ } }, 3000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) checkServer(); });
     setTimeout(() => scan(document), 1500);
     setTimeout(() => scan(document), 4000);
