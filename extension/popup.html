@@ -72,6 +72,10 @@
     box-shadow: var(--ax-shadow-1);
   }
 
+  .app-cta { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--ax-border); }
+  .app-cta .ax-btn { flex: 0 0 auto; }
+  .app-cta-note { font-size: var(--ax-fs-xs); color: var(--ax-text-muted); line-height: 1.3; }
+
   main { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: var(--ax-s-3); }
   section { display: flex; flex-direction: column; gap: var(--ax-s-2); }
   h3 {
@@ -244,6 +248,11 @@
     <span>локальный запуск команд из чата</span>
   </span>
   <span class="ver" id="ver">…</span>
+</div>
+
+<div class="app-cta">
+  <button class="ax-btn ax-btn-run" id="openApp" type="button"><svg class="ax-ico"><use href="#i-terminal"></use></svg>Открыть приложение</button>
+  <span class="app-cta-note">режимы автопилота, лента и терминал</span>
 </div>
 
 <div class="style-bar">

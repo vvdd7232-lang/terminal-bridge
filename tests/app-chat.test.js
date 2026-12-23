@@ -133,6 +133,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(30);
   checkTrue('сброс фильтра показывает всё', termGroup && !termGroup.classList.contains('hidden'));
 
+  console.log('\napp-chat: режимы автопилота');
+  checkTrue('режим confirm: бейдж в шапке', d.getElementById('modeBadge').textContent.includes('Авто'));
+  checkTrue('режим confirm: активна кнопка Авто', d.querySelector('#modeSeg [data-mode=\"confirm\"]').classList.contains('active'));
+  checkTrue('описание режима объясняет hard', d.getElementById('modeDesc').textContent.includes('Опасные (hard)'));
+  d.querySelector('#modeSeg [data-mode=\"full\"]').click();
+  await sleep(40);
+  checkTrue('клик «Полный» переключает select', d.getElementById('modeSelect').value === 'full');
+  checkTrue('бейдж обновлён на полный авто', d.getElementById('modeBadge').textContent.includes('Полный авто'));
+  checkTrue('полный авто: предупреждение, что hard всё равно ждёт', d.getElementById('modeDesc').textContent.includes('всё равно ждёт подтверждения'));
+  checkTrue('полный авто: системная плашка о включении', d.body.textContent.includes('Полный авто включён'));
+  d.dispatchEvent(new w.KeyboardEvent('keydown', { code: 'Digit1', altKey: true, bubbles: true }));
+  await sleep(40);
+  checkTrue('Alt+1 переключает на ручной', d.getElementById('modeSelect').value === 'manual');
+  d.getElementById('modeBadge').click();
+  await sleep(40);
+  checkTrue('клик по бейджу идёт по кругу: ручной → авто', d.getElementById('modeSelect').value === 'confirm');
+
   console.log('\nИТОГО: ' + passed + ' ok, ' + failed + ' fail');
   w.close();
   if (failed) { console.log('Провалены: ' + fails.join('; ')); process.exit(1); }

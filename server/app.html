@@ -74,6 +74,23 @@
   .pillbtn{background:#0d1119;border:1px solid var(--line2);color:var(--muted);border-radius:9px;padding:8px 13px;font-size:12px;font-weight:700}
   .pillbtn:hover{color:var(--text)}
   .pillbtn.stop{border-color:#7f1d1d;color:#fca5a5}
+  .modeseg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#0d1119;border:1px solid var(--line2);border-radius:12px;padding:4px}
+  .modeseg button{background:transparent;border:0;border-radius:9px;color:var(--muted);padding:8px 4px;font-size:12px;font-weight:800;line-height:1.2;display:flex;flex-direction:column;align-items:center;gap:3px;transition:.15s}
+  .modeseg button small{font-size:10px;font-weight:600;color:var(--muted2)}
+  .modeseg button:hover{color:var(--text)}
+  .modeseg button.active{background:var(--panel2);color:var(--text);box-shadow:inset 0 0 0 1px var(--mc,var(--violet))}
+  .modeseg button.active small{color:var(--muted)}
+  .modeseg button[data-mode=manual]{--mc:var(--green)}
+  .modeseg button[data-mode=confirm]{--mc:var(--amber)}
+  .modeseg button[data-mode=full]{--mc:var(--red)}
+  .mode-desc{font-size:12px;line-height:1.5;color:var(--muted);border-left:3px solid var(--mc,var(--violet));padding:2px 0 2px 10px}
+  .mode-desc b{color:var(--text)}
+  .mode-desc .warn{display:block;margin-top:4px;color:var(--amber)}
+  .steps-bar{height:5px;background:#0d1119;border-radius:999px;overflow:hidden;border:1px solid var(--line2)}
+  .steps-bar i{display:block;height:100%;width:0;background:var(--mc,var(--violet));transition:width .3s}
+  .modebadge{font-size:12px;font-weight:800;border-radius:999px;padding:5px 12px;border:1px solid var(--mc,var(--violet));color:var(--text);background:var(--panel);white-space:nowrap;cursor:pointer}
+  .modebadge:hover{filter:brightness(1.2)}
+  .kbd{font-family:ui-monospace,Consolas,monospace;font-size:10.5px;background:#0d1119;border:1px solid var(--line2);border-radius:5px;padding:0 5px;color:var(--muted)}
   .numinput{width:58px;background:#0d1119;border:1px solid var(--line2);border-radius:8px;color:var(--text);padding:7px 8px;font-size:12px}
 
   /* ================= главный чат ================= */
@@ -270,11 +287,18 @@
         </div>
         <div class="toolcard-side modecard">
           <div class="row">🤖 Автопилот <span style="color:var(--muted2);font-weight:600;margin-left:auto" id="stepCount">0 / 10</span></div>
-          <select id="modeSelect" title="Режим автопилота">
-            <option value="manual">✋ Ручной — каждый блок спросить</option>
-            <option value="confirm" selected>🛡 Авто + опасные — спросить</option>
-            <option value="full">🚀 Полный авто (hard всё равно спросить)</option>
+          <div class="modeseg" id="modeSeg" role="group" aria-label="Режим автопилота">
+            <button type="button" data-mode="manual" title="Alt+1">✋ Ручной<small>всё по кнопке</small></button>
+            <button type="button" data-mode="confirm" title="Alt+2">🛡 Авто<small>опасные — спросить</small></button>
+            <button type="button" data-mode="full" title="Alt+3">🚀 Полный<small>почти без вопросов</small></button>
+          </div>
+          <select id="modeSelect" class="hidden" title="Режим автопилота">
+            <option value="manual">manual</option>
+            <option value="confirm">confirm</option>
+            <option value="full">full</option>
           </select>
+          <div class="mode-desc" id="modeDesc"></div>
+          <div class="steps-bar" title="Авто-шаги за сессию"><i id="stepsFill"></i></div>
           <div class="mode-meta">
             <span>активных: <b id="activeCount">0</b></span>
             <span>готово: <b id="doneCount">0</b></span>
@@ -282,7 +306,7 @@
             <button class="pillbtn" id="applyStepsBtn" type="button">OK</button>
           </div>
           <div class="mode-btns">
-            <button class="pillbtn" id="pauseBtn" type="button">⏸ Пауза</button>
+            <button class="pillbtn" id="pauseBtn" type="button" title="Alt+P">⏸ Пауза</button>
             <button class="pillbtn stop" id="stopBtn" type="button">⏹ Стоп</button>
           </div>
         </div>
@@ -302,6 +326,7 @@
         <div class="sub" id="sessionSub">лента приложения · блоки, команды и результаты</div>
       </div>
       <div class="right">
+        <button class="modebadge" id="modeBadge" type="button" title="Переключить режим: Alt+1/2/3">🛡 Авто</button>
         <span class="pill" id="serverPill"><i></i><span id="serverPillText">сервер: проверка…</span></span>
         <button class="pillbtn" id="refreshBtn" type="button">↻ Обновить</button>
       </div>
@@ -792,11 +817,44 @@ git status --short
       li.classList.toggle("done", name === "done" ? true : i < idx);
     });
   }
+  var MODE_INFO = {
+    manual: {label: "✋ Ручной", badge: "✋ Ручной режим", color: "var(--green)",
+      desc: "<b>Каждый блок ИИ</b> ждёт вашего «Выполнить». Команды из приложения запускаются сразу, кроме опасных."},
+    confirm: {label: "🛡 Авто", badge: "🛡 Авто + опасные", color: "var(--amber)",
+      desc: "Безопасные и «мягко-опасные» блоки выполняются сами (мягкие помечаются). <b>Опасные (hard)</b> — rm -rf, sudo, диски — ждут подтверждения.",
+      warn: null},
+    full: {label: "🚀 Полный", badge: "🚀 Полный авто", color: "var(--red)",
+      desc: "Блоки выполняются без вопросов, лимит шагов — ниже. <b>Hard всё равно ждёт подтверждения</b>: это инвариант безопасности, его не отключить.",
+      warn: "Сейчас «Полный» ведёт себя как «Авто»: различий в движке пока нет."}
+  };
+  function setModeUI(mode){
+    var info = MODE_INFO[mode] || MODE_INFO.confirm;
+    if(currentState) currentState.mode = mode;
+    $("modeSelect").value = mode;
+    Array.prototype.forEach.call($("modeSeg").querySelectorAll("button"), function(b){
+      b.classList.toggle("active", b.getAttribute("data-mode") === mode);
+    });
+    var box = $("modeDesc");
+    box.style.setProperty("--mc", info.color);
+    box.innerHTML = info.desc + (info.warn ? '<span class="warn">⚠ ' + info.warn + '</span>' : "");
+    var badge = $("modeBadge");
+    badge.textContent = info.badge;
+    badge.style.setProperty("--mc", info.color);
+    $("stepsFill").style.background = info.color;
+  }
+  function setMode(mode){
+    if(!MODE_INFO[mode]) return;
+    if(currentState && currentState.mode === mode) return;
+    $("modeSelect").value = mode;
+    $("modeSelect").dispatchEvent(new Event("change"));
+  }
   function renderState(st){
     currentState = st;
     if(!st) return;
-    $("modeSelect").value = st.mode;
-    $("stepCount").textContent = (st.steps || 0) + " / " + (st.max_steps || 10);
+    setModeUI(st.mode);
+    var maxS = st.max_steps || 10;
+    $("stepsFill").style.width = Math.min(100, Math.round(100 * (st.steps || 0) / maxS)) + "%";
+    $("stepCount").textContent = (st.steps || 0) + " / " + maxS;
     $("maxStepsInput").value = st.max_steps || 10;
     $("activeCount").textContent = st.active || 0;
     $("doneCount").textContent = (st.counters && st.counters.done) || 0;
@@ -1062,10 +1120,30 @@ git status --short
 
   /* ---------------- управление ---------------- */
   $("modeSelect").addEventListener("change", async function(){
+    var mode = this.value;
     try{
-      var d = await api("/app/mode", {body: {mode: this.value}});
-      renderState(d.state);
-    }catch(e){ addAssistantBubble("✕ Режим: " + e.message); loadState(); }
+      var d = await api("/app/mode", {body: {mode: mode}});
+      setModeUI(mode);
+      if(d && d.state) renderState(d.state);
+      if(mode === "full") systemPill("🚀 Полный авто включён: блоки выполняются без вопросов. Hard-опасные всё равно спрашиваются.", "red");
+      else systemPill("Режим: " + MODE_INFO[mode].label.replace(/^\S+\s/, "") + " — " + MODE_INFO[mode].badge, "on");
+    }catch(e){ systemPill("✕ Режим не применён: " + e.message, "red"); loadState(); }
+  });
+  $("modeSeg").addEventListener("click", function(e){
+    var b = e.target.closest("button[data-mode]");
+    if(b) setMode(b.getAttribute("data-mode"));
+  });
+  $("modeBadge").addEventListener("click", function(){
+    var order = ["manual", "confirm", "full"];
+    var cur = (currentState && currentState.mode) || "confirm";
+    setMode(order[(order.indexOf(cur) + 1) % order.length]);
+  });
+  document.addEventListener("keydown", function(e){
+    if(!e.altKey || e.ctrlKey || e.metaKey) return;
+    if(e.code === "Digit1") { e.preventDefault(); setMode("manual"); }
+    else if(e.code === "Digit2") { e.preventDefault(); setMode("confirm"); }
+    else if(e.code === "Digit3") { e.preventDefault(); setMode("full"); }
+    else if(e.code === "KeyP") { e.preventDefault(); $("pauseBtn").click(); }
   });
   $("applyStepsBtn").addEventListener("click", async function(){
     var v = parseInt($("maxStepsInput").value, 10);

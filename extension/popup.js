@@ -241,6 +241,14 @@ $('autoSend').onchange = () => { if ($('autoSend').checked) $('autoInsert').chec
 $('autoInsert').onchange = () => { if (!$('autoInsert').checked) $('autoSend').checked = false; };
 $('openOptions').onclick = () => { axApi.runtime.openOptionsPage(); };
 
+// Приложение-компаньон (server.py → /app): режимы автопилота, лента, терминал.
+$('openApp').onclick = () => {
+  const base = ($('serverUrl').value.trim() || 'http://127.0.0.1:8765').replace(/\/+$/, '');
+  const url = base + '/app';
+  if (axApi.tabs && axApi.tabs.create) axApi.tabs.create({ url });
+  else window.open(url, '_blank');
+};
+
 load();
 
 document.addEventListener('keydown', (e) => {
