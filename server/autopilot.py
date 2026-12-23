@@ -76,6 +76,8 @@ def _public(job):
 
 
 class AutopilotEngine:
+    OUT_QUEUE_TTL = 45.0  # сек: queued без вкладки чата → failed
+
     def __init__(self, executor, store=None, mcp_caller=None, abort_fn=None,
                  max_steps=10, dedup_window=60.0, loop_limit=3,
                  approval_timeout=0, start_worker=True, clock=None):
@@ -179,6 +181,9 @@ class AutopilotEngine:
             if sn:
                 runner, sniffed = sn, True
 
+        if runner == 'mcp':
+            # Битый JSON/поля — ошибка сразу, а не запрос на одобрение hard.
+            parse_mcp_block(code)
         danger = (policy.mcp_block_danger(code) if runner == 'mcp'
                   else policy.danger_level(code))
         digest = policy.block_hash(code, runner)
@@ -262,6 +267,7 @@ class AutopilotEngine:
             return [_public(self._jobs[i]) for i in ids if i in self._jobs]
 
     def state(self):
+        self._expire_outgoing()
         with self._lock:
             waiting = None
             current = None
@@ -471,6 +477,24 @@ class AutopilotEngine:
                                      'site': site, 'status': 'queued'})
         return public
 
+    def _expire_outgoing(self, now=None):
+        """queued старше OUT_QUEUE_TTL → failed (нет вкладки чата). Вызывается
+        и из state() (приложение опрашивает его), и из pending_outgoing."""
+        if self.OUT_QUEUE_TTL <= 0:
+            return
+        now = self._clock() if now is None else now
+        expired = []
+        with self._lock:
+            for m in self._outgoing:
+                if m['status'] == 'queued' and now - m.get('ts', now) > self.OUT_QUEUE_TTL:
+                    m['status'] = 'failed'
+                    m['error'] = 'нет открытой вкладки веб-чата (сообщение не отправлено)'
+                    expired.append(m)
+        for m in expired:
+            self._emit('outgoing_status', None, message=m['error'], site=m['site'],
+                       extra={'out_id': m['id'], 'status': 'failed',
+                              'site': m['site'], 'error': m['error']})
+
     def pending_outgoing(self, site=None, limit=5):
         """Сообщения, ждущие отправки во вкладку веб-чата (фильтр по сайту).
 
@@ -479,6 +503,7 @@ class AutopilotEngine:
         возвращается в queued, если расширение умерло между claim и done."""
         now = self._clock()
         taken = []
+        self._expire_outgoing(now)
         with self._lock:
             for m in self._outgoing:
                 if m['status'] == 'claimed' and now - m.get('claimed_at', 0) > 60:
@@ -684,7 +709,11 @@ class AutopilotEngine:
 
         if not isinstance(result, dict):
             result = {'ok': False, 'executed': False, 'error': 'executor returned non-dict result'}
-        if result.get('blocked'):
+        if result.get('aborted'):
+            # Остановлено пользователем (Stop): не «выполнено», а пропущено.
+            self._finish(job, 'skipped', 'stopped', result,
+                         message='остановлено пользователем · exit=%s' % result.get('exit_code'))
+        elif result.get('blocked'):
             self._finish(job, 'blocked', 'blocked', result,
                          message='заблокировано сервером: %s' % (result.get('error') or 'blocked'))
         elif result.get('ok'):

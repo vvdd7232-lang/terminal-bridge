@@ -1251,9 +1251,9 @@ git status --short
     if(!cmd) return;
     $("manualInput").value = "";
     addUserBubble(cmd);
-    var btn = $("manualRunBtn"); btn.disabled = true;
-    await submitBlock({code: cmd, runner: $("manualRunner").value, source: "app", site: "app-terminal"}, cmd, true);
-    btn.disabled = false;
+    // Не блокируем форму на время выполнения: очередь принимает следующие команды,
+    // иначе Enter молча теряется (кнопка disabled) и текст стирается.
+    submitBlock({code: cmd, runner: $("manualRunner").value, source: "app", site: "app-terminal"}, cmd, true);
     $("manualInput").focus();
   });
 

@@ -141,6 +141,42 @@ class EngineBase(unittest.TestCase):
         return self.engine
 
 
+class TestRegressions(EngineBase):
+    def test_aborted_run_is_skipped_not_done(self):
+        # Сервер помечает Stop флагом aborted (exit 130) — движок не должен писать done.
+        class AbortedExec(FakeExecutor):
+            def __call__(self, payload):
+                r = super().__call__(payload)
+                r.update({'aborted': True, 'exit_code': 130})
+                return r
+        self.fake = AbortedExec()
+        self.store = store_mod.Store(':memory:')
+        eng = autopilot.AutopilotEngine(self.fake, store=self.store)
+        job = eng.submit({'code': 'sleep 5', 'runner': 'shell', 'source': 'app'})
+        done = wait_status(eng, job['id'])
+        self.assertEqual(done['status'], 'skipped')
+        self.assertEqual(done['reason'], 'stopped')
+
+    def test_broken_mcp_json_fails_at_submit(self):
+        eng = self.make_engine()
+        with self.assertRaises(ValueError):
+            eng.submit({'code': '{not json', 'runner': 'mcp', 'source': 'app'})
+        with self.assertRaises(ValueError):
+            eng.submit({'code': '{"server": "x"}', 'runner': 'mcp', 'source': 'app'})
+        self.assertEqual(self.fake.calls, [])
+
+    def test_stale_outgoing_without_tab_fails(self):
+        now = [1000.0]
+        eng = self.make_engine(clock=lambda: now[0])
+        out = eng.enqueue_outgoing('hello', site='deepseek')
+        now[0] += autopilot.AutopilotEngine.OUT_QUEUE_TTL + 1
+        eng.state()  # приложение опрашивает state() без расширения — должно истечь
+        self.assertEqual(eng.pending_outgoing(site='deepseek'), [])
+        msg = [m for m in eng._outgoing if m['id'] == out['id']][0]
+        self.assertEqual(msg['status'], 'failed')
+        self.assertIn('вкладк', msg['error'])
+
+
 class TestEngineModes(EngineBase):
     def test_confirm_safe_executes_without_approval(self):
         eng = self.make_engine()
