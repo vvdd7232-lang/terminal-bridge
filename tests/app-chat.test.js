@@ -150,6 +150,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(40);
   checkTrue('клик по бейджу идёт по кругу: ручной → авто', d.getElementById('modeSelect').value === 'confirm');
 
+  check('в простое ни один шаг статусной шкалы не «выполнен»', d.querySelectorAll('#statebar li.done').length, 0);
+
   console.log('\nИТОГО: ' + passed + ' ok, ' + failed + ' fail');
   w.close();
   if (failed) { console.log('Провалены: ' + fails.join('; ')); process.exit(1); }

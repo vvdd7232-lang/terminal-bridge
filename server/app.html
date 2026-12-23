@@ -44,7 +44,9 @@
   .session-item.active{background:var(--panel2);border-color:var(--line2);color:var(--text)}
   .sess-avatar{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;
     font-size:13px;font-weight:800;color:#fff;flex-shrink:0}
-  .sess-meta{min-width:0;flex:1}
+  .sess-meta{min-width:0;flex:1;overflow:hidden}
+  .session-item{min-width:0;overflow:hidden}
+  .sess-count{min-width:20px;text-align:center}
   .sess-meta .t{font-size:13.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .sess-meta .s{font-size:11.5px;color:var(--muted2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .sess-count{font-size:11px;font-weight:800;background:var(--panel2);border:1px solid var(--line2);color:var(--muted);
@@ -75,8 +77,8 @@
   .pillbtn:hover{color:var(--text)}
   .pillbtn.stop{border-color:#7f1d1d;color:#fca5a5}
   .modeseg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#0d1119;border:1px solid var(--line2);border-radius:12px;padding:4px}
-  .modeseg button{background:transparent;border:0;border-radius:9px;color:var(--muted);padding:8px 4px;font-size:12px;font-weight:800;line-height:1.2;display:flex;flex-direction:column;align-items:center;gap:3px;transition:.15s}
-  .modeseg button small{font-size:10px;font-weight:600;color:var(--muted2)}
+  .modeseg button{background:transparent;border:0;border-radius:9px;color:var(--muted);padding:7px 3px;font-size:11.5px;font-weight:800;line-height:1.2;display:flex;flex-direction:column;align-items:center;gap:3px;transition:.15s;min-width:0;overflow:hidden}
+  .modeseg button small{font-size:9.5px;font-weight:600;color:var(--muted2);white-space:normal;text-align:center}
   .modeseg button:hover{color:var(--text)}
   .modeseg button.active{background:var(--panel2);color:var(--text);box-shadow:inset 0 0 0 1px var(--mc,var(--violet))}
   .modeseg button.active small{color:var(--muted)}
@@ -99,11 +101,12 @@
   .chathead .title{font-size:15.5px;font-weight:800}
   .chathead .sub{font-size:12px;color:var(--muted2)}
   .chathead .right{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  .statebar{list-style:none;display:flex;padding:10px 18px 2px;gap:0;flex-wrap:wrap}
-  .statebar li{flex:1;min-width:96px;text-align:center;font-size:11px;font-weight:700;color:var(--muted2);padding-top:20px;position:relative}
+  .statebar{list-style:none;display:flex;padding:12px 18px 10px;gap:0;flex-wrap:wrap;background:var(--sidebar);border-bottom:1px solid var(--line);flex-shrink:0}
+  .statebar li{flex:1;min-width:96px;text-align:center;font-size:11px;font-weight:700;color:var(--muted2);padding-top:26px;position:relative;white-space:nowrap}
   .statebar li::before{content:attr(data-n);position:absolute;top:0;left:50%;transform:translateX(-50%);width:23px;height:23px;border-radius:50%;border:2px solid var(--line2);background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted);z-index:1}
   .statebar li::after{content:"";position:absolute;top:11px;left:calc(-50% + 13px);right:calc(50% + 13px);height:2px;background:var(--line2)}
   .statebar li:first-child::after{display:none}
+  .statebar li:not(.active):not(.done)::before{color:var(--muted2)}
   .statebar li.active{color:var(--cyan)}
   .statebar li.active::before{border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 0 4px rgba(56,189,248,.14)}
   .statebar li.done{color:var(--green)}
@@ -209,11 +212,20 @@
   @media(max-width:920px){
     .shell{grid-template-columns:1fr}
     .sidebar{border-right:0;border-bottom:1px solid var(--line)}
-    .chatmain{height:auto;position:static}
-    .feed{overflow:visible}
-    .sessions{flex-direction:row;overflow-x:auto;padding-bottom:4px}
-    .session-item{width:auto;flex-shrink:0}
+    /* на телефоне сначала чат, потом панель: лента видна сразу, а не после сайдбара */
+    .chatmain{order:-1;height:82vh;min-height:520px;position:static}
+    .sidebar{order:1}
+    .feed{overflow-y:auto}
+    #sessionList{flex-direction:row;overflow-x:auto;padding-bottom:4px;align-items:flex-start}
+    #sessionList .session-item{width:auto;flex-shrink:0;height:auto}
+    .sidebar .sessions:not(#sessionList){flex-direction:column}
     .user-msg,.assistant-msg{max-width:92%}
+    .modeseg button{font-size:10.5px}
+    .modeseg button small{display:none}
+    .chathead{padding:10px 12px}
+    .composer-wrap{padding:10px 12px 12px}
+    .statebar li{min-width:0;font-size:10px}
+    .statebar li::after{display:none}
   }
 </style>
 </head>
@@ -288,9 +300,9 @@
         <div class="toolcard-side modecard">
           <div class="row">🤖 Автопилот <span style="color:var(--muted2);font-weight:600;margin-left:auto" id="stepCount">0 / 10</span></div>
           <div class="modeseg" id="modeSeg" role="group" aria-label="Режим автопилота">
-            <button type="button" data-mode="manual" title="Alt+1">✋ Ручной<small>всё по кнопке</small></button>
-            <button type="button" data-mode="confirm" title="Alt+2">🛡 Авто<small>опасные — спросить</small></button>
-            <button type="button" data-mode="full" title="Alt+3">🚀 Полный<small>почти без вопросов</small></button>
+            <button type="button" data-mode="manual" title="Alt+1">✋ Ручной<small>по кнопке</small></button>
+            <button type="button" data-mode="confirm" title="Alt+2">🛡 Авто<small>опасные спросить</small></button>
+            <button type="button" data-mode="full" title="Alt+3">🚀 Полный<small>без вопросов</small></button>
           </div>
           <select id="modeSelect" class="hidden" title="Режим автопилота">
             <option value="manual">manual</option>
@@ -811,10 +823,11 @@ git status --short
   function setStateBar(name){
     var order = ["streaming","parsing","waiting","executing","inserting"];
     var idx = order.indexOf(name);
+    if(name !== "idle" && idx < 0) return;
     $("statebar").querySelectorAll("li").forEach(function(li, i){
       var s = li.getAttribute("data-state");
       li.classList.toggle("active", s === name);
-      li.classList.toggle("done", name === "done" ? true : i < idx);
+      li.classList.toggle("done", idx >= 0 && i < idx);
     });
   }
   var MODE_INFO = {
@@ -871,7 +884,8 @@ git status --short
     } else if(st.active > 0){
       setStateBar("parsing");
     } else {
-      setStateBar("done");
+      // простой: ни один шаг не активен и не «выполнен» (раньше всё светилось зелёным)
+      setStateBar("idle");
     }
   }
   async function loadState(){
