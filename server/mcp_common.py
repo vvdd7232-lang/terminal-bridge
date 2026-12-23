@@ -1,6 +1,6 @@
 """Shared MCP protocol constants and errors."""
 PROTOCOL_VERSION = '2024-11-05'
-CLIENT_INFO = {'name': 'terminal-bridge', 'version': '2.15.0'}
+CLIENT_INFO = {'name': 'terminal-bridge', 'version': '2.16.0'}
 DEFAULT_TIMEOUT = 30.0
 MAX_TOOLS_PER_SERVER = 200
 MAX_LINE_BYTES = 8 * 1024 * 1024
