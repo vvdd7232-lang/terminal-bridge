@@ -224,8 +224,118 @@
     .modeseg button small{display:none}
     .chathead{padding:10px 12px}
     .composer-wrap{padding:10px 12px 12px}
-    .statebar li{min-width:0;font-size:10px}
+    .statebar{padding:12px 8px 10px}
+    .statebar li{min-width:0;flex:1 1 0;font-size:0;padding-top:24px}
+    .statebar li.active{font-size:10px;white-space:normal;line-height:1.25}
     .statebar li::after{display:none}
+  }
+
+  /* ================= визуальный слой v2.16 =================
+     dark-first: почти чёрные (не #000) поверхности, уровни за счёт светлоты,
+     стекло — только шапка и композер, тонкие границы, фокус-кольца,
+     уважение prefers-reduced-motion / prefers-reduced-transparency. */
+  :root{
+    --bg:#0a0c10; --sidebar:#0c0f15; --panel:#131822; --panel2:#181e2b;
+    --line:rgba(255,255,255,.07); --line2:rgba(255,255,255,.12);
+    --muted:#9aa4b8; --muted2:#7a8399;
+    --violet:#8b6cff; --violet2:#c4b8ff;
+    --glass:rgba(12,15,21,.72);
+  }
+  body{
+    background:
+      radial-gradient(900px 500px at 85% -12%, rgba(139,108,255,.13), transparent 60%),
+      radial-gradient(800px 480px at -8% 112%, rgba(56,189,248,.07), transparent 60%),
+      var(--bg);
+  }
+  :focus-visible{outline:2px solid var(--cyan);outline-offset:2px;border-radius:8px}
+  button{transition:background .15s ease,color .15s ease,border-color .15s ease,transform .08s ease,filter .15s ease}
+  button:active:not(:disabled){transform:translateY(1px) scale(.99)}
+
+  /* сайдбар */
+  .sidebar{background:var(--glass);backdrop-filter:blur(16px) saturate(140%);-webkit-backdrop-filter:blur(16px) saturate(140%);border-right:1px solid var(--line)}
+  .brand .logo{box-shadow:0 8px 24px -6px rgba(139,108,255,.6),inset 0 1px 0 rgba(255,255,255,.25)}
+  .brand .name{letter-spacing:-.01em}
+  .newchat{border-radius:14px;box-shadow:0 12px 28px -14px rgba(139,108,255,.9),inset 0 1px 0 rgba(255,255,255,.18);letter-spacing:.01em}
+  .search{background:rgba(255,255,255,.03);border-color:var(--line2);border-radius:12px}
+  .search:focus{box-shadow:0 0 0 4px rgba(139,108,255,.15)}
+  .side-label{letter-spacing:.14em;color:var(--muted2)}
+  .session-item{border-radius:14px}
+  .session-item:hover{background:rgba(255,255,255,.04)}
+  .session-item.active{background:linear-gradient(180deg,rgba(139,108,255,.16),rgba(139,108,255,.05));border-color:rgba(139,108,255,.38);box-shadow:inset 3px 0 0 var(--violet)}
+  .sess-avatar{border-radius:11px;box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+  .toolcard-side{background:rgba(255,255,255,.025);border:1px solid var(--line);border-radius:16px}
+  .pill{background:rgba(255,255,255,.03);border-color:var(--line2)}
+  .modeseg{background:rgba(0,0,0,.28);border-color:var(--line)}
+  .modeseg button.active{background:rgba(255,255,255,.07)}
+  .modebadge{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);background:rgba(255,255,255,.04)}
+  .steps-bar{background:rgba(0,0,0,.3);border-color:var(--line)}
+  .mode-desc{border-left-width:2px;border-radius:0 8px 8px 0;background:rgba(255,255,255,.02);padding:8px 10px}
+
+  /* шапка ленты: стекло, прилипает к верху */
+  .chathead{position:sticky;top:0;z-index:6;background:var(--glass);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);border-bottom:1px solid var(--line);padding:14px 20px}
+  .chathead .title{font-size:16px;letter-spacing:-.01em}
+  .chathead .sub{color:var(--muted2)}
+  .statebar{background:transparent;border-bottom:1px solid var(--line);padding:14px 22px 12px}
+  .statebar li::before{box-shadow:0 0 0 4px rgba(10,12,16,.9)}
+  .statebar li.active::before{box-shadow:0 0 0 4px rgba(56,189,248,.16),0 0 16px rgba(56,189,248,.35)}
+
+  /* лента */
+  .feed{padding:22px 20px 26px;scroll-behavior:smooth}
+  .feed-inner{gap:18px}
+  .feed-empty{border:0;background:transparent;padding:0;color:var(--muted);text-align:left;max-width:640px;margin:8vh auto 0;width:100%}
+  .empty-hero{text-align:center;margin-bottom:26px}
+  .empty-logo{width:56px;height:56px;margin:0 auto 14px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;color:#fff;background:linear-gradient(135deg,#8b6cff,#4f34d1);box-shadow:0 18px 40px -16px rgba(139,108,255,.8),inset 0 1px 0 rgba(255,255,255,.25)}
+  .empty-hero h3{font-size:22px;color:var(--text);letter-spacing:-.02em;margin-bottom:8px}
+  .empty-hero p{font-size:14px;line-height:1.6;color:var(--muted);max-width:460px;margin:0 auto}
+  .starters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .starter{display:flex;flex-direction:column;gap:6px;text-align:left;background:rgba(255,255,255,.025);border:1px solid var(--line2);border-radius:16px;padding:14px 15px;color:var(--text);font-size:13.5px;line-height:1.45}
+  .starter small{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--violet2)}
+  .starter:hover{background:rgba(139,108,255,.08);border-color:rgba(139,108,255,.4);transform:translateY(-1px)}
+  .starter code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:#a5f3fc;word-break:break-word}
+
+  .user-msg{background:linear-gradient(135deg,#6a4de0,#4a31b0);color:#f5f1ff;border-bottom-right-radius:8px;box-shadow:0 14px 30px -18px rgba(139,108,255,.9)}
+  .assistant-msg{background:rgba(255,255,255,.035);border:1px solid var(--line);border-bottom-left-radius:8px;max-width:86%}
+  .system-pill{background:rgba(255,255,255,.035);border-color:var(--line2);color:var(--muted)}
+
+  /* карточки действий */
+  .toolcard,.terminalcard,.resultcard{border-radius:18px;box-shadow:0 18px 36px -28px rgba(0,0,0,.9)}
+  .toolcard{background:rgba(19,24,34,.85);border-color:var(--line2)}
+  .toolcard-head{background:rgba(255,255,255,.02);border-bottom-color:var(--line)}
+  .toolchip{letter-spacing:.06em}
+  .toolcard pre,.resultcard pre,.terminalcard .tbody{font-size:12.5px}
+  .toolcard-foot{background:rgba(0,0,0,.12)}
+  .terminalcard{background:rgba(7,9,13,.92);border-color:var(--line2)}
+  .resultcard.ok{background:linear-gradient(180deg,rgba(18,53,40,.5),rgba(18,53,40,.25));border-color:rgba(52,211,153,.3)}
+  .resultcard.bad{background:linear-gradient(180deg,rgba(59,17,17,.55),rgba(59,17,17,.25));border-color:rgba(248,113,113,.3)}
+  .approval{border-radius:18px;background:linear-gradient(180deg,rgba(64,44,8,.55),rgba(36,27,9,.6));border-color:rgba(251,191,36,.35)}
+  .btn-ok{box-shadow:0 8px 20px -10px rgba(52,211,153,.8)}
+
+  /* композер: док внизу, стекло, крупные кнопки */
+  .composer-wrap{position:relative;background:linear-gradient(180deg,rgba(10,12,16,0),var(--bg) 42%);border-top:0;padding:14px 20px 18px}
+  .composer-modes{margin-bottom:10px}
+  .modechip{border-radius:999px;background:rgba(255,255,255,.03);border-color:var(--line2)}
+  .modechip.active{box-shadow:0 8px 22px -10px rgba(139,108,255,.9)}
+  .composer{background:rgba(19,24,34,.86);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line2);border-radius:22px;padding:9px 9px 9px 14px;box-shadow:0 22px 44px -26px rgba(0,0,0,.95)}
+  .composer:focus-within{border-color:rgba(139,108,255,.55);box-shadow:0 0 0 4px rgba(139,108,255,.14),0 22px 44px -26px rgba(0,0,0,.95)}
+  .composer select{background:rgba(0,0,0,.3);border-color:var(--line2);border-radius:10px}
+  .sendbtn{width:44px;height:44px;background:linear-gradient(135deg,#9d82ff,#6d4fe8);box-shadow:0 10px 22px -8px rgba(139,108,255,.9)}
+  .sendbtn:hover{filter:brightness(1.1)}
+  .composer-hint{color:var(--muted2)}
+  .newpill{position:absolute;top:-46px;left:50%;transform:translateX(-50%);background:rgba(19,24,34,.94);border:1px solid rgba(139,108,255,.45);color:var(--text);border-radius:999px;padding:7px 14px;font-size:12.5px;font-weight:700;box-shadow:0 12px 26px -12px rgba(0,0,0,.9);z-index:3;cursor:pointer}
+  .newpill:hover{border-color:var(--violet)}
+
+  /* уважение к настройкам ОС */
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important;scroll-behavior:auto !important}
+  }
+  @media (prefers-reduced-transparency: reduce){
+    .sidebar,.chathead,.composer,.modebadge{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--panel)}
+  }
+  @media(max-width:920px){
+    .starters{grid-template-columns:1fr}
+    .chathead{padding:10px 12px}
+    .feed{padding:16px 12px 20px}
+    .assistant-msg{max-width:94%}
   }
 </style>
 </head>
@@ -302,7 +412,7 @@
           <div class="modeseg" id="modeSeg" role="group" aria-label="Режим автопилота">
             <button type="button" data-mode="manual" title="Alt+1">✋ Ручной<small>по кнопке</small></button>
             <button type="button" data-mode="confirm" title="Alt+2">🛡 Авто<small>опасные спросить</small></button>
-            <button type="button" data-mode="full" title="Alt+3">🚀 Полный<small>без ограничений</small></button>
+            <button type="button" data-mode="full" title="Alt+3">🚀 Полный<small>без лимита</small></button>
           </div>
           <select id="modeSelect" class="hidden" title="Режим автопилота">
             <option value="manual">manual</option>
@@ -354,11 +464,11 @@
 
     <div class="feed" id="feed">
       <div class="feed-inner" id="feedInner">
-        <div class="feed-empty" id="feedEmpty">Загружаю историю…<br>Сюда будут падать сообщения, карточки execute-вызовов, терминал и результаты.</div>
       </div>
     </div>
 
     <div class="composer-wrap">
+      <button type="button" class="newpill hidden" id="newPill">↓ Новые сообщения</button>
       <div class="blockform hidden" id="blockForm">
         <h4>🧩 Вставить execute-блок</h4>
         <textarea id="blockInput" spellcheck="false" placeholder="```execute
@@ -405,6 +515,7 @@ git status --short
   var TOKEN = /*__AX_TOKEN__*/"";
   var $ = function(id){ return document.getElementById(id); };
   var feed = $("feed"), feedInner = $("feedInner");
+  feedInner.appendChild(emptyStateEl());
   var renderedIds = {};
   var jobCards = {};   // job_id -> {group, chip, meta, statusPill, footDanger, resultDone, approvalEl, site}
   var mirrorBubbles = {}; // mirror_id -> {wrap, body, site} (зеркало из веб-чата)
@@ -432,9 +543,48 @@ git status --short
   function nearBottom(){
     return feed.scrollHeight - feed.scrollTop - feed.clientHeight < 160;
   }
-  function scrollFeed(force){
-    if(force || nearBottom()) feed.scrollTop = feed.scrollHeight;
+  function emptyStateEl(){
+    var w = el("div", "feed-empty");
+    w.id = "feedEmpty";
+    w.innerHTML = `          <div class="empty-hero">
+            <div class="empty-logo">&gt;_</div>
+            <h3>С чего начнём?</h3>
+            <p>Сообщения веб-чатов, команды и результаты будут появляться здесь карточками. Попробуйте одну из подсказок:</p>
+          </div>
+          <div class="starters">
+            <button type="button" class="starter" data-kind="terminal" data-text="git status --short"><small>Терминал</small><code>git status --short</code>Покажет изменённые файлы текущего репозитория.</button>
+            <button type="button" class="starter" data-kind="terminal" data-text="python3 --version"><small>Терминал</small><code>python3 --version</code>Проверит, какой Python установлен на ПК.</button>
+            <button type="button" class="starter" data-kind="chat" data-text="Проверь ветку проекта, последние 3 коммита и скажи, что делать дальше"><small>Веб-чат</small>Попросить ИИ проверить проект и предложить шаги.</button>
+            <button type="button" class="starter" data-kind="chat" data-text="Напиши короткий план тестов для этого проекта"><small>Веб-чат</small>Попросить ИИ набросать план проверок.</button>
+          </div>`;
+    return w;
   }
+  function scrollFeed(force){
+    if(force || nearBottom()){
+      feed.scrollTop = feed.scrollHeight;
+      $("newPill").classList.add("hidden");
+    } else {
+      // пользователь читает историю: не дёргаем ленту, а предлагаем перейти вниз
+      $("newPill").classList.remove("hidden");
+    }
+  }
+  feed.addEventListener("scroll", function(){
+    if(nearBottom()) $("newPill").classList.add("hidden");
+  });
+  $("newPill").addEventListener("click", function(){
+    feed.scrollTop = feed.scrollHeight;
+    this.classList.add("hidden");
+  });
+  // стартовые подсказки: кладут текст в нужное поле, ничего не отправляя
+  feedInner.addEventListener("click", function(e){
+    var b = e.target.closest(".starter");
+    if(!b) return;
+    var kind = b.getAttribute("data-kind") === "terminal" ? "terminal" : "chat";
+    setComposerMode(kind);
+    var input = kind === "terminal" ? $("manualInput") : $("chatInput");
+    input.value = b.getAttribute("data-text") || "";
+    input.focus();
+  });
 
   async function api(path, opts){
     opts = opts || {};
@@ -914,7 +1064,7 @@ git status --short
       mirrorBubbles = {};
       (d.events || []).forEach(renderEvent);
       if(feedInner.children.length === 0){
-        feedInner.appendChild(el("div", "feed-empty", "Пока пусто. Запусти команду внизу или вставь execute-блок — всё появится здесь карточками."));
+        feedInner.appendChild(emptyStateEl());
       }
       updateSessionCounts();
       scrollFeed(true);
