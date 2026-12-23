@@ -302,7 +302,7 @@
           <div class="modeseg" id="modeSeg" role="group" aria-label="Режим автопилота">
             <button type="button" data-mode="manual" title="Alt+1">✋ Ручной<small>по кнопке</small></button>
             <button type="button" data-mode="confirm" title="Alt+2">🛡 Авто<small>опасные спросить</small></button>
-            <button type="button" data-mode="full" title="Alt+3">🚀 Полный<small>без вопросов</small></button>
+            <button type="button" data-mode="full" title="Alt+3">🚀 Полный<small>без ограничений</small></button>
           </div>
           <select id="modeSelect" class="hidden" title="Режим автопилота">
             <option value="manual">manual</option>
@@ -836,9 +836,9 @@ git status --short
     confirm: {label: "🛡 Авто", badge: "🛡 Авто + опасные", color: "var(--amber)",
       desc: "Безопасные и «мягко-опасные» блоки выполняются сами (мягкие помечаются). <b>Опасные (hard)</b> — rm -rf, sudo, диски — ждут подтверждения.",
       warn: null},
-    full: {label: "🚀 Полный", badge: "🚀 Полный авто", color: "var(--red)",
-      desc: "Блоки выполняются без вопросов, лимит шагов — ниже. <b>Hard всё равно ждёт подтверждения</b>: это инвариант безопасности, его не отключить.",
-      warn: "Сейчас «Полный» ведёт себя как «Авто»: различий в движке пока нет."}
+    full: {label: "🚀 Полный", badge: "⚠ Полный · без ограничений", color: "var(--red)",
+      desc: "<b>Все блоки выполняются сами, без вопросов</b> — включая опасные (hard: rm -rf, sudo, диски). Нет лимита шагов и loop-guard.",
+      warn: "ИИ может удалить данные или изменить систему без вашего ведома. Остановить: ⏹ Стоп или Alt+P."}
   };
   function setModeUI(mode){
     var info = MODE_INFO[mode] || MODE_INFO.confirm;
@@ -854,7 +854,14 @@ git status --short
     badge.textContent = info.badge;
     badge.style.setProperty("--mc", info.color);
     $("stepsFill").style.background = info.color;
+    var unlimited = mode === "full";
+    $("maxStepsInput").disabled = unlimited;
+    $("applyStepsBtn").disabled = unlimited;
   }
+  var FULL_WARNING = "Режим «Полный» без ограничений.\n\n" +
+    "Все команды ИИ будут выполняться САМИ, включая опасные (удаление файлов, sudo, диски, форс-push). " +
+    "Лимита шагов и защиты от зацикливания не будет.\n\n" +
+    "Остановить можно кнопкой ⏹ Стоп или Alt+P. Включить режим?";
   function setMode(mode){
     if(!MODE_INFO[mode]) return;
     if(currentState && currentState.mode === mode) return;
@@ -866,9 +873,12 @@ git status --short
     if(!st) return;
     setModeUI(st.mode);
     var maxS = st.max_steps || 10;
-    $("stepsFill").style.width = Math.min(100, Math.round(100 * (st.steps || 0) / maxS)) + "%";
-    $("stepCount").textContent = (st.steps || 0) + " / " + maxS;
+    $("stepsFill").style.width = st.unrestricted ? "100%" : Math.min(100, Math.round(100 * (st.steps || 0) / maxS)) + "%";
+    var unlimited = !!st.unrestricted;
+    $("stepCount").textContent = unlimited ? (st.steps || 0) + " · без лимита" : (st.steps || 0) + " / " + maxS;
     $("maxStepsInput").value = st.max_steps || 10;
+    $("maxStepsInput").disabled = unlimited;
+    $("applyStepsBtn").disabled = unlimited;
     $("activeCount").textContent = st.active || 0;
     $("doneCount").textContent = (st.counters && st.counters.done) || 0;
     $("pauseBtn").textContent = st.paused ? "▶ Продолжить" : "⏸ Пауза";
@@ -1135,11 +1145,15 @@ git status --short
   /* ---------------- управление ---------------- */
   $("modeSelect").addEventListener("change", async function(){
     var mode = this.value;
+    if(mode === "full" && !window.confirm(FULL_WARNING)){
+      loadState(); // откатить select к текущему режиму
+      return;
+    }
     try{
-      var d = await api("/app/mode", {body: {mode: mode}});
+      var d = await api("/app/mode", {body: {mode: mode, ack: mode === "full"}});
       setModeUI(mode);
       if(d && d.state) renderState(d.state);
-      if(mode === "full") systemPill("🚀 Полный авто включён: блоки выполняются без вопросов. Hard-опасные всё равно спрашиваются.", "red");
+      if(mode === "full") systemPill("⚠ Полный режим без ограничений: все блоки, включая опасные, выполняются сами. Стоп — ⏹ или Alt+P.", "red");
       else systemPill("Режим: " + MODE_INFO[mode].label.replace(/^\S+\s/, "") + " — " + MODE_INFO[mode].badge, "on");
     }catch(e){ systemPill("✕ Режим не применён: " + e.message, "red"); loadState(); }
   });

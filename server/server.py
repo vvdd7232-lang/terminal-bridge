@@ -1375,7 +1375,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({'ok': True, 'job': APP_ENGINE.get_job(job_id)})
         if req_path == '/app/mode':
             try:
-                state = APP_ENGINE.set_mode(payload.get('mode'), payload.get('max_steps'))
+                state = APP_ENGINE.set_mode(payload.get('mode'), payload.get('max_steps'),
+                                            ack=payload.get('ack') is True)
             except (ValueError, TypeError) as e:
                 return self._json({'ok': False, 'error': str(e)}, 400)
             return self._json({'ok': True, 'state': state})

@@ -67,7 +67,7 @@ const dom = new JSDOM(html, {
   url: 'http://127.0.0.1:8765/app',
   runScripts: 'dangerously',
   pretendToBeVisual: true,
-  beforeParse(window) { window.fetch = fakeFetch; window.EventSource = FakeEventSource; },
+  beforeParse(window) { window.fetch = fakeFetch; window.EventSource = FakeEventSource; window.confirm = () => true; },
 });
 const w = dom.window, d = w.document;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -137,12 +137,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   checkTrue('режим confirm: бейдж в шапке', d.getElementById('modeBadge').textContent.includes('Авто'));
   checkTrue('режим confirm: активна кнопка Авто', d.querySelector('#modeSeg [data-mode=\"confirm\"]').classList.contains('active'));
   checkTrue('описание режима объясняет hard', d.getElementById('modeDesc').textContent.includes('Опасные (hard)'));
+  w.confirm = () => false;
   d.querySelector('#modeSeg [data-mode=\"full\"]').click();
-  await sleep(40);
+  await sleep(60);
+  check('отказ от диалога «Полный» не меняет режим', d.getElementById('modeSelect').value, 'confirm');
+  w.confirm = () => true;
+  d.querySelector('#modeSeg [data-mode=\"full\"]').click();
+  await sleep(60);
   checkTrue('клик «Полный» переключает select', d.getElementById('modeSelect').value === 'full');
-  checkTrue('бейдж обновлён на полный авто', d.getElementById('modeBadge').textContent.includes('Полный авто'));
-  checkTrue('полный авто: предупреждение, что hard всё равно ждёт', d.getElementById('modeDesc').textContent.includes('всё равно ждёт подтверждения'));
-  checkTrue('полный авто: системная плашка о включении', d.body.textContent.includes('Полный авто включён'));
+  checkTrue('бейдж обновлён на полный режим', d.getElementById('modeBadge').textContent.includes('без ограничений'));
+  checkTrue('полный режим: предупреждение о рисках', d.getElementById('modeDesc').textContent.includes('без вопросов'));
+  checkTrue('полный режим: системная плашка о включении', d.body.textContent.includes('без ограничений'));
+  checkTrue('полный режим: лимит шагов отключён', d.getElementById('maxStepsInput').disabled === true);
   d.dispatchEvent(new w.KeyboardEvent('keydown', { code: 'Digit1', altKey: true, bubbles: true }));
   await sleep(40);
   checkTrue('Alt+1 переключает на ручной', d.getElementById('modeSelect').value === 'manual');

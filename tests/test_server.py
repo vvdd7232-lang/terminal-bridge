@@ -1034,8 +1034,16 @@ class TestAppEndpoints(unittest.TestCase):
         status, _ = self._req('POST', '/app/block', {'code': 'ls', 'runner': 'ruby'})
         self.assertEqual(status, 400)
 
-    def test_app_hard_block_waits_approval_then_rejected(self):
+    def test_app_full_mode_needs_ack(self):
         status, data = self._req('POST', '/app/mode', {'mode': 'full'})
+        self.assertEqual(status, 400)
+        status, data = self._req('POST', '/app/mode', {'mode': 'full', 'ack': True})
+        self.assertEqual(status, 200)
+        self.assertTrue(data['state']['unrestricted'])
+        self._req('POST', '/app/mode', {'mode': 'confirm'})
+
+    def test_app_hard_block_waits_approval_then_rejected(self):
+        status, data = self._req('POST', '/app/mode', {'mode': 'confirm'})
         self.assertEqual(status, 200)
         status, data = self._req('POST', '/app/block',
                                  {'code': 'rm -rf /', 'runner': 'shell', 'source': 'extension'})

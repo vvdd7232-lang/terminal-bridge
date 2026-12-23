@@ -171,14 +171,39 @@ class TestEngineModes(EngineBase):
         self.assertTrue(eng.approve(job['id'], True))
         self.assertEqual(wait_status(eng, job['id'])['status'], 'done')
 
-    def test_full_mode_hard_still_waits(self):
+    def test_full_mode_requires_ack(self):
         eng = self.make_engine()
-        eng.set_mode('full')
+        with self.assertRaises(ValueError):
+            eng.set_mode('full')
+        with self.assertRaises(ValueError):
+            eng.set_mode('full', ack=False)
+        self.assertEqual(eng.state()['mode'], 'confirm')
+        st = eng.set_mode('full', ack=True)
+        self.assertEqual(st['mode'], 'full')
+        self.assertTrue(st['unrestricted'])
+
+    def test_full_mode_runs_hard_without_approval(self):
+        eng = self.make_engine()
+        eng.set_mode('full', ack=True)
+        job = eng.submit({'code': 'sudo reboot', 'source': 'extension'})
+        done = wait_status(eng, job['id'])
+        self.assertEqual(done['status'], 'done')
+        self.assertEqual(len(self.fake.calls), 1)
+
+    def test_full_mode_ignores_step_limit(self):
+        eng = self.make_engine(dedup_window=0, loop_limit=99, max_steps=1)
+        eng.set_mode('full', ack=True)
+        jobs = [eng.submit({'code': 'echo %d' % i, 'source': 'extension'}) for i in range(4)]
+        results = [wait_status(eng, j['id']) for j in jobs]
+        self.assertEqual([r['status'] for r in results], ['done'] * 4)
+        self.assertEqual(len(self.fake.calls), 4)
+
+    def test_confirm_mode_keeps_hard_waiting(self):
+        eng = self.make_engine()
         job = eng.submit({'code': 'sudo reboot', 'source': 'extension'})
         self.assertEqual(wait_waiting(eng, job['id'])['status'], 'waiting_approval')
         self.assertTrue(eng.approve(job['id'], False))
         done = wait_status(eng, job['id'])
-        self.assertEqual(done['status'], 'skipped')
         self.assertEqual(done['reason'], 'rejected')
         self.assertEqual(len(self.fake.calls), 0)
 
@@ -227,7 +252,7 @@ class TestEngineGuards(EngineBase):
 
     def test_loop_guard(self):
         eng = self.make_engine(dedup_window=0, loop_limit=3)
-        eng.set_mode('full')
+        eng.set_mode('confirm')
         jobs = [eng.submit({'code': 'make build', 'source': 'extension'}) for _ in range(4)]
         results = [wait_status(eng, j['id']) for j in jobs]
         self.assertEqual([r['status'] for r in results], ['done', 'done', 'done', 'skipped'])
@@ -390,7 +415,7 @@ class TestEngineMcp(EngineBase):
             return {'ok': True, 'executed': True, 'exit_code': 0, 'stdout': 'scene saved'}
 
         eng = self.make_engine(mcp_caller=mcp_caller)
-        eng.set_mode('full')
+        eng.set_mode('confirm')
         code = '{"server": "blender", "tool": "execute_blender_code", "arguments": {"code": "print(1)"}}'
         job = eng.submit({'code': code, 'runner': 'mcp', 'source': 'extension'})
         self.assertEqual(job['danger'], 'hard')

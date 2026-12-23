@@ -10,8 +10,9 @@
 Режимы:
   manual  — extension-блок всегда ждёт явного подтверждения;
   confirm — ждёт только hard-опасность (soft проходит с отметкой);
-  full    — то же, что confirm (hard не запускается автоматом НИКОГДА —
-            это инвариант безопасности, а не настройка).
+  full    — БЕЗ ОГРАНИЧЕНИЙ по явному выбору пользователя: все блоки, включая
+            hard, выполняются сами; нет лимита шагов и loop-guard. Включается
+            только с подтверждением (ack=True). Пауза и «Стоп» работают.
 Ручной запуск из приложения (source='app'): hard ждёт подтверждения,
 остальное — сразу (пользователь сам ввёл команду).
 
@@ -277,6 +278,7 @@ class AutopilotEngine:
                     current = _public(j)
             return {
                 'mode': self._mode,
+                'unrestricted': self._mode == 'full',
                 'max_steps': self.max_steps,
                 'paused': self._paused,
                 'active': active,
@@ -289,10 +291,12 @@ class AutopilotEngine:
             }
 
     # ---------------------------------------------------------------- control
-    def set_mode(self, mode, max_steps=None):
+    def set_mode(self, mode, max_steps=None, ack=False):
         mode = str(mode or '').strip()
         if mode not in VALID_MODES:
             raise ValueError('unknown mode: %s (ожидается manual|confirm|full)' % mode)
+        if mode == 'full' and ack is not True:
+            raise ValueError('режим «Полный» без ограничений требует подтверждения (ack=true)')
         with self._lock:
             self._mode = mode
             if max_steps is not None:
@@ -301,7 +305,8 @@ class AutopilotEngine:
             self._loop_key, self._loop_streak = None, 0
             cur_mode, cur_max = self._mode, self.max_steps
         self._emit('mode_changed', None,
-                   'режим автопилота: %s · лимит шагов %d (счётчики сброшены)' % (cur_mode, cur_max))
+                   'режим автопилота: %s · %s (счётчики сброшены)' % (
+                       cur_mode, 'без ограничений' if cur_mode == 'full' else 'лимит шагов %d' % cur_max))
         return self.state()
 
     def set_paused(self, paused):
@@ -526,12 +531,15 @@ class AutopilotEngine:
 
     # ---------------------------------------------------------------- worker
     def _needs_approval(self, job):
+        with self._lock:
+            mode = self._mode
+        if mode == 'full':
+            # Полный режим: без ограничений, включая hard (явный выбор пользователя).
+            return False
         if job.get('danger') == 'hard':
             return True
         if job.get('source') == 'app':
             return False
-        with self._lock:
-            mode = self._mode
         return mode == 'manual'
 
     def _worker_loop(self):
@@ -598,8 +606,11 @@ class AutopilotEngine:
             return
 
         is_auto = job.get('source') == 'extension'
-        # Loop-guard и лимит шагов — только для автозапуска из расширения.
-        if is_auto:
+        with self._lock:
+            unrestricted = self._mode == 'full'
+        # Loop-guard и лимит шагов — только для автозапуска из расширения и
+        # не в режиме «Полный» (там ограничений нет по выбору пользователя).
+        if is_auto and not unrestricted:
             key = policy.normalize_for_loop(job['_raw_code']) + '|' + job['runner']
             with self._lock:
                 if key == self._loop_key:
